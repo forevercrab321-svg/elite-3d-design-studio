@@ -53,8 +53,8 @@ const CSS = `
 #arena .city .nm { font-size: var(--ge-fs-lg); font-weight: 800; }
 #arena .city .nm span { font-size: var(--ge-fs-xs); color: var(--ge-dim); margin-left: 6px; letter-spacing: .08em; }
 #arena .city .tg { font-size: var(--ge-fs-sm); color: var(--ge-muted); margin-top: 2px; }
-#arena .room { display: grid; gap: var(--ge-s2); padding: var(--ge-s3); margin-bottom: var(--ge-s3); border-radius: var(--ge-r2); background: rgba(255,255,255,.06); border: 1px solid var(--ge-line); font-size: var(--ge-fs-sm); line-height: 1.5; color: var(--ge-muted); }
-#arena .room .rh { display: flex; align-items: center; justify-content: space-between; gap: var(--ge-s2); flex-wrap: wrap; }
+#arena .room { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ge-s2); padding: var(--ge-s3); margin-bottom: var(--ge-s3); border-radius: var(--ge-r2); background: rgba(255,255,255,.06); border: 1px solid var(--ge-line); font-size: var(--ge-fs-sm); line-height: 1.5; color: var(--ge-muted); }
+#arena .room .rh { display: flex; align-items: center; justify-content: space-between; gap: var(--ge-s2); flex-wrap: wrap; overflow-wrap: anywhere; }
 #arena .room .code-row { display: flex; align-items: baseline; gap: var(--ge-s2); color: var(--ge-muted); }
 #arena .room .code { font-size: 20px; font-weight: 900; letter-spacing: .18em; color: var(--ge-ink); font-variant-numeric: tabular-nums; }
 #arena .room .btn { display: block; width: 100%; white-space: normal; text-align: center; line-height: 1.4; }
@@ -220,7 +220,7 @@ body:has(#arena .lobby:not([hidden])) .ge-full { display: none; }
   #arena .combo { bottom: calc(6px + var(--ge-tap) + 4px + var(--ge-sb)); font-size: 14px; }
   #arena .center b { font-size: 56px; } #arena .center span { font-size: 12px; }
   #arena .emotes { left: 50%; right: auto; transform: translateX(-50%); bottom: calc(6px + var(--ge-sb)); flex-direction: row; gap: 4px; } #arena .emotes button { width: var(--ge-tap); height: var(--ge-tap); font-size: 20px; background: rgba(16,18,20,.4); }
-  #arena .warm { top: calc(50px + var(--ge-st)); font-size: 11px; padding: 3px 4px 3px 10px; gap: 6px; } #arena .warm .btn { min-height: 32px; padding: 4px 9px; font-size: 11px; } #arena .warm .wl { display: none; } #arena .warm .ws { display: inline; }
+  #arena .warm { top: calc(50px + var(--ge-st)); font-size: 11px; padding: 3px 4px 3px 10px; gap: 6px; } #arena .warm .btn { min-height: var(--ge-tap); padding: 4px 10px; font-size: 11px; } #arena .warm .wl { display: none; } #arena .warm .ws { display: inline; }
   #arena .notice { bottom: auto; top: 30%; font-size: 12px; padding: 7px 12px; }
   #arena .tag { font-size: 10px; }
   #arena .hubmini { top: auto; bottom: calc(6px + var(--ge-sb)); left: calc(8px + var(--ge-sl)); font-size: 9.5px; padding: 2px 7px; }
@@ -230,7 +230,7 @@ body:has(#arena .lobby:not([hidden])) .ge-full { display: none; }
 @media (pointer: coarse) and (orientation: landscape) and (min-width: 561px), (max-height: 520px) and (min-width: 561px) {
   #arena .lobby { gap: var(--ge-s2); padding: calc(6px + var(--ge-st)) calc(10px + var(--ge-sr)) calc(6px + var(--ge-sb)) calc(10px + var(--ge-sl)); }
   #arena .top .bt { display: flex; align-items: baseline; gap: var(--ge-s2); min-width: 0; }
-  #arena .btn.back { min-height: 40px; padding: 4px 10px; } #arena .btn.back .bl { display: none; } #arena .btn.back .bs { display: inline; }
+  #arena .btn.back { min-height: var(--ge-tap); padding: 4px 10px; } #arena .btn.back .bl { display: none; } #arena .btn.back .bs { display: inline; }
   #arena .title { font-size: 20px; } #arena .brand { font-size: 9.5px; letter-spacing: .2em; } #arena .title small { display: none; }
   #arena .tools .lbl { display: none; } #arena .tools .chip { padding: 4px 10px; }
   #arena .btn { padding: 8px 12px; }

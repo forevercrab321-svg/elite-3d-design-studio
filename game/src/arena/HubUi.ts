@@ -135,17 +135,17 @@ body:has(#ge-hub) .ge-dash, body:has(#ge-hub) .ge-full, body:has(#ge-hub) #hud {
   #ge-hub .top > div:first-child { display: flex; align-items: baseline; gap: var(--ge-s2); min-width: 0; }
   #ge-hub .title { font-size: 20px; } #ge-hub .brand { font-size: 9.5px; letter-spacing: .2em; } #ge-hub .title small { display: none; }
   #ge-hub .live { min-height: 36px; padding: 4px 14px; font-size: var(--ge-fs-md); } #ge-hub .live b { font-size: 17px; }
-  #ge-hub .seg button { min-height: 40px; } #ge-hub .seg button small { display: none; }
+  #ge-hub .seg button { min-height: var(--ge-tap); } #ge-hub .seg button small { display: none; }
   #ge-hub .main { grid-template-columns: minmax(260px, 330px) minmax(0, 1fr); gap: var(--ge-s2); }
   #ge-hub .panel { padding: 8px; border-radius: var(--ge-r2); }
   #ge-hub .play { gap: 8px; }
-  #ge-hub .quick { min-height: 54px; font-size: 18px; } #ge-hub .quick small { font-size: var(--ge-fs-xs); }
+  #ge-hub .quick { min-height: 50px; font-size: 18px; } #ge-hub .quick small { font-size: var(--ge-fs-xs); }
   #ge-hub .hint, #ge-hub .sep { display: none; } #ge-hub .lbl { font-size: 9.5px; letter-spacing: .12em; }
   #ge-hub .sect { gap: 6px; }
   #ge-hub .seg button { padding: 4px 8px; }
   #ge-hub .btn { letter-spacing: .02em; }
   #ge-hub .long { display: none; } #ge-hub .short { display: inline; }
-  #ge-hub .nickrow input { min-height: 38px; }
+  #ge-hub .nickrow input { min-height: var(--ge-tap); }
   #ge-hub .rooms-h { margin-bottom: 6px; } #ge-hub .rooms-h .s { display: none; }
   #ge-hub .card { padding: 6px 8px; gap: var(--ge-s2); } #ge-hub .card .nm { font-size: var(--ge-fs-md); } #ge-hub .card .l2 { margin-top: 2px; font-size: var(--ge-fs-xs); } #ge-hub .card .btn { min-width: 76px; padding: 8px 10px; }
   #ge-hub .empty { min-height: 0; flex: 1; font-size: var(--ge-fs-sm); padding: var(--ge-s3); }
