@@ -547,6 +547,14 @@ export class ArenaGame {
       if (fp) this.rig.updateFirstPerson(vdt, focus.x, this.city.groundHeight(focus.x, focus.z), focus.z, focus.heading, Math.abs(focus.speed) / this.topSpeed(focus), focus.diameter, focus.dashTime > 0);
       else this.rig.update(vdt, focus.x, focus.z, focus.heading, Math.abs(focus.speed) / this.topSpeed(focus), focus.diameter);
       this.effects.applyCamera(this.camera, this.rig.distance, fp);
+      // A much bigger rival driving through the camera would fill the screen with the inside of its
+      // body (a frame of solid paint): hide any other machine while the camera is within its hull.
+      const cam = this.camera.position;
+      for (const a of this.actors) {
+        if (a === focus || !a.model.root.visible) continue;
+        const ground = this.city.groundHeight(a.x, a.z);
+        if (Math.hypot(cam.x - a.x, cam.z - a.z) < a.diameter * 0.66 && cam.y < ground + a.diameter * 1.35) a.model.root.visible = false;
+      }
     }
     this.updateSun();
     if (this.local) {
