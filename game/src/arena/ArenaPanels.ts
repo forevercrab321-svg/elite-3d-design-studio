@@ -1,4 +1,11 @@
-import { GIFT_LABEL, HATS, HORNS, SKINS, type GiftRule, type HornSound } from '../config/cosmetics';
+import { GIFT_LABEL, HATS, HORNS, SKINS, type GiftRule, type HornSound, type PatternId } from '../config/cosmetics';
+
+/** Shop swatches for painted liveries (the shell colour is white under the pattern). */
+const LIVERY_SWATCH: Record<PatternId, string> = {
+  flames: 'linear-gradient(160deg,#141418 30%,#e2261d 55%,#ff7a1a 70%,#ffd33b)',
+  lava: 'radial-gradient(circle at 40% 40%,#ff8a1a,#7a1a08 45%,#26201d 70%)',
+  galaxy: 'radial-gradient(circle at 35% 35%,#a050e0,#2a1a6a 50%,#140c2e 75%)',
+};
 import { L, lang, setLang } from '../i18n';
 import { loadSettings, saveSettings } from '../settings';
 import { buy, equip, owns, progress } from './progress';
@@ -18,6 +25,8 @@ const CSS = `
 #arena .panel .item { display: grid; gap: 6px; justify-items: center; text-align: center; border: 1px solid rgba(255,255,255,.08); background: rgba(255,255,255,.04); color: inherit; border-radius: 12px; padding: 12px 10px; }
 #arena .panel .item[aria-pressed="true"] { border-color: #ffb347; background: rgba(255,179,71,.12); }
 #arena .panel .item .sw { width: 46px; height: 46px; border-radius: 12px; box-shadow: inset 0 -8px 0 rgba(0,0,0,.25); }
+#arena .panel .item .sw { display: grid; place-items: center; }
+#arena .panel .item .swi { font-size: 24px; line-height: 1; filter: drop-shadow(0 1px 2px rgba(0,0,0,.45)); }
 #arena .panel .item .ic { font-size: 30px; line-height: 46px; }
 #arena .panel .item .nm { font-weight: 800; font-size: 13px; }
 #arena .panel .item .pr { font-size: 12px; font-weight: 800; }
@@ -43,7 +52,7 @@ const CSS = `
 #arena .panel .tip { min-height: 18px; font-size: 12px; font-weight: 700; color: #8be07a; margin-bottom: 8px; }
 @media (pointer: coarse) and (orientation: landscape), (max-height: 520px) {
   #arena .panel .card { padding: 12px 14px; } #arena .panel .grid { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; margin-bottom: 10px; }
-  #arena .panel .item { padding: 8px 6px; } #arena .panel .item .sw { width: 34px; height: 34px; } #arena .panel .item .ic { font-size: 22px; line-height: 34px; }
+  #arena .panel .item { padding: 8px 6px; } #arena .panel .item .sw { width: 34px; height: 34px; } #arena .panel .item .swi { font-size: 18px; } #arena .panel .item .ic { font-size: 22px; line-height: 34px; }
 }
 `;
 
@@ -104,9 +113,11 @@ export class ArenaPanels {
       owns(id) ? `<span class="pr own">${L('已拥有', 'Owned')}</span>` : gift ? `<span class="pr gift">${L(...GIFT_LABEL[gift])}</span>` : `<span class="pr coins">◎ ${cost}</span>`;
     const poor = (id: string, cost: number, gift?: GiftRule) => (!owns(id) && (gift || p.coins < cost) ? ' poor' : '');
     const skins = SKINS.map((s) => {
-      const sw = s.shell === null ? 'linear-gradient(135deg,#e8781a,#2f6fb8)' : hex(s.shell);
+      const sw = s.shell === null ? 'linear-gradient(135deg,#e8781a,#2f6fb8)' : s.pattern ? LIVERY_SWATCH[s.pattern] : hex(s.shell);
       const glow = s.glow !== undefined ? `, 0 0 0 3px ${hex(s.glow)}` : '';
-      return `<button class="item${poor(s.id, s.price, s.gift)}" data-id="${s.id}" data-gift="${s.gift ?? ''}" aria-pressed="${p.skin === s.id}"><i class="sw" style="background:${sw};box-shadow:inset 0 -8px 0 rgba(0,0,0,.25)${glow}"></i><span class="nm">${nm(s)}</span>${price(s.id, s.price, s.gift)}</button>`;
+      // Body kits and liveries show their emoji on the colour swatch: they change the machine's shape or paint.
+      const ic = s.icon ? `<span class="swi">${s.icon}</span>` : '';
+      return `<button class="item${poor(s.id, s.price, s.gift)}" data-id="${s.id}" data-gift="${s.gift ?? ''}" aria-pressed="${p.skin === s.id}"><i class="sw" style="background:${sw};box-shadow:inset 0 -8px 0 rgba(0,0,0,.25)${glow}">${ic}</i><span class="nm">${nm(s)}</span>${price(s.id, s.price, s.gift)}</button>`;
     }).join('');
     const horns = HORNS.map(
       (h) => `<button class="item${poor(h.id, h.price, h.gift)}" data-id="${h.id}" data-horn="1" aria-pressed="${p.horn === h.id}"><span class="ic">${HORN_ICON[h.id]}</span><span class="nm">${nm(h)}</span>${price(h.id, h.price)}</button>`,

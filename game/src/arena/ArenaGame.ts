@@ -25,6 +25,7 @@ import { botSkill } from './progress';
 import { EMOTES, GooglyEyes, HORN, killQuip } from './comedy';
 import { hatById, hornById, skinById, type HornSound } from '../config/cosmetics';
 import { Hat } from '../entities/Hat';
+import { BodyKit } from '../entities/BodyKit';
 import type { GameEvent } from '../game/Game';
 import { MassLedger } from './massLedger';
 import { Hunt } from './hunt';
@@ -121,6 +122,8 @@ export interface Actor {
   deathMass: number;
   /** Roof decoration (cosmetic), or null. */
   hat: Hat | null;
+  /** Body kit of the equipped skin (looks only). */
+  kit: BodyKit | null;
 }
 
 export interface EatenEvent {
@@ -328,6 +331,7 @@ export class ArenaGame {
       eyes: new GooglyEyes(model.root),
       horn: hornById(r.horn).id,
       hat: hatById(r.hat).id === 'none' ? null : new Hat(model.root, hatById(r.hat).id),
+      kit: skinById(r.skin).kit ? new BodyKit(model.root, skinById(r.skin).kit!) : null,
       jolt: 0,
       say: '',
       sayUntil: 0,
@@ -513,7 +517,9 @@ export class ArenaGame {
       a.model.update(vdt, a.diameter, a.speed, a.heading, a.x, a.z, a.turnVelocity * Math.min(1, Math.abs(a.speed) / top), this.city.groundHeight(a.x, a.z));
       a.eyes.place(a.tier);
       a.eyes.update(vdt, a.speed, a.heading, a.diameter, a.jolt);
-      a.hat?.place(a.tier);
+      a.kit?.place(a.tier);
+      a.kit?.update(vdt);
+      a.hat?.place(a.tier, a.kit?.lift ?? 0);
       a.hat?.update(vdt, a.speed, a.jolt);
       a.jolt = Math.max(0, a.jolt - dt * 3);
       if (this.matchTime < a.stunUntil) this.sayFor(a, '💫', 0.2);

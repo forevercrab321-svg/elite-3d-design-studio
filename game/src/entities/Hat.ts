@@ -120,14 +120,14 @@ export class Hat {
     root.add(group);
   }
 
-  /** Sit behind the eyes on the roof (the model's front is -Z). */
-  place(tier: number): void {
+  /** Sit behind the eyes on the roof (the model's front is -Z), on top of a body kit's roof part if any. */
+  place(tier: number, lift = 0): void {
     if (tier === this.placedTier) return;
     const b = visibleBounds(this.root);
     if (!b) return;
     this.placedTier = tier;
     this.group.visible = true;
-    this.group.position.set(0, b.max.y - 0.01, b.max.z * 0.35);
+    this.group.position.set(0, b.max.y - 0.01 + lift, b.max.z * 0.35);
     this.group.scale.setScalar(1.5);
   }
 
