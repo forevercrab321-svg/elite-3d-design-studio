@@ -24,7 +24,8 @@ import { cleanName } from './nameFilter';
 import type { CameraMode } from '../systems/CameraRig';
 import { addCoins, award, progress, unlockGift, useProgressStore } from './progress';
 import type { GiftRule } from '../config/cosmetics';
-import { createPlatform, PORTAL_BUILD, PUBLIC_GAME_URL } from '../platform/Platform';
+import { createPlatform, NATIVE_BUILD, PORTAL_BUILD, PUBLIC_GAME_URL, type HapticMoment } from '../platform/Platform';
+import { confirmDialog } from '../ui/confirm';
 import { boot } from '../ui/boot';
 import type { CrazyGamesPlatform } from '../platform/CrazyGamesPlatform';
 
@@ -213,7 +214,12 @@ export async function runArena(ctx: AppContext): Promise<void> {
         const g = new ArenaGame(input, lib, city, state.seed, localId, state.roster, (): boolean => session.isHost());
         game = g;
         g.setCameraMode(camMode);
-        g.onEvent = (e) => audio?.handle(e);
+        g.onEvent = (e) => {
+          audio?.handle(e);
+          // Native apps: a short buzz on the local player's big moments (these events are local-only).
+          const h: HapticMoment | null = e.kind === 'win' ? 'ateRival' : e.kind === 'eaten' ? 'eaten' : e.kind === 'stun' ? 'stun' : e.kind === 'tier' ? 'tier' : null;
+          if (h) portal.haptic?.(h);
+        };
         audio?.setTheme(city.id);
         track('match_start', { city: city.id, humans: state.roster.filter((r) => r.kind === 'player').length, bots: state.roster.filter((r) => r.kind === 'bot').length, player: localId !== null });
         envFor(g.scene, city);
@@ -339,7 +345,8 @@ export async function runArena(ctx: AppContext): Promise<void> {
     // Share a clean link: never my name, language or test flags; just the room when there is one.
     let url = await ui.inviteUrl();
     if (url === location.href || /[?&](name|lang|test)=/.test(url)) {
-      const clean = new URL(location.origin + location.pathname);
+      // The app's own address (capacitor://localhost) is no link for a friend: use the public game page.
+      const clean = new URL(NATIVE_BUILD ? PUBLIC_GAME_URL : location.origin + location.pathname);
       if (room) clean.searchParams.set('room', room);
       url = clean.toString();
     }
@@ -355,6 +362,37 @@ export async function runArena(ctx: AppContext): Promise<void> {
     return { url, text };
   };
   ui.onShare = () => void ui.panels.showShare();
+  // Native apps, Android back button (NativePlatform): close a panel, offer to leave a round, or go
+  // from the lobby back to the room browser; false lets the app ask whether to quit.
+  portal.onBack = () => {
+    if (ui.panels?.open) {
+      ui.panels.close();
+      return true;
+    }
+    if (game && session.match.ph !== 'lobby') {
+      const solo = net?.kind === 'solo';
+      portal.onPause?.(); // freezes a solo round and holds the audio while the card is up
+      void confirmDialog({
+        title: L('离开这一局？', 'Leave this round?'),
+        body: session.isHost() ? (solo ? L('回到大厅，这一局不计成绩。', 'Back to the lobby; this round will not count.') : L('所有人回到大厅。', 'Everyone goes back to the lobby.')) : L('你会离开这个房间。', 'You will leave this room.'),
+        yes: L('离开', 'Leave'),
+        no: L('继续玩', 'Keep playing'),
+      }).then((leave) => {
+        portal.onResume?.();
+        if (!leave) return;
+        track('round_leave', { phase: session.match.ph, host: session.isHost() });
+        if (session.isHost()) session.toLobby();
+        else if (ui.onHub) ui.onHub();
+        else location.reload();
+      });
+      return true;
+    }
+    if (ui.onHub) {
+      ui.onHub();
+      return true;
+    }
+    return false;
+  };
   if (portal.userBreak) ui.onBeforeStart = () => portal.userBreak?.() ?? Promise.resolve();
 
   ui.onEmote = (id) => {
@@ -549,6 +587,8 @@ export async function runArena(ctx: AppContext): Promise<void> {
     },
     render: () => render(),
     summary: () => summary(),
+    /** The game's answer to the Android back button (native apps; QA drives it here). */
+    back: () => portal.onBack?.() ?? false,
     /** Let every local machine be driven by the AI (automated playtests). */
     autopilot: (on: boolean) => {
       autopilot = on;

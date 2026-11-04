@@ -6,15 +6,18 @@
 //     nosdk             dist-portal-nosdk.zip — no third-party SDK code (GamePix: "GamePix SDK or none")
 //     crazygames        dist-portal-crazygames.zip — CrazyGames SDK only (their terms forbid other portals' SDKs)
 //     playgama          dist-portal-playgama.zip — Playgama Bridge SDK + playgama-bridge-config.json, solo vs AI only
+//     native            dist-native/ (no zip) — the Capacitor iOS / Android web layer (NativePlatform, no portal SDK);
+//                       npm run build:native also runs `npx cap sync` (docs/mobile/README.md)
 // Online rooms need VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY in .env.local (anon key only).
 import { execSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const target = process.argv[2] ?? '';
-if (!['', 'gamedistribution', 'nosdk', 'crazygames', 'playgama'].includes(target)) throw new Error(`unknown portal target "${target}"`);
+if (!['', 'gamedistribution', 'nosdk', 'crazygames', 'playgama', 'native'].includes(target)) throw new Error(`unknown portal target "${target}"`);
 const root = resolve(import.meta.dirname, '..');
-const out = resolve(root, 'dist-portal');
+const native = target === 'native';
+const out = resolve(root, native ? 'dist-native' : 'dist-portal');
 const zipName = target ? `dist-portal-${target}.zip` : 'dist-portal.zip';
 
 const envLocal = resolve(root, '.env.local');
@@ -26,7 +29,7 @@ if (target === 'gamedistribution' && !hasEnv('VITE_GD_GAME_ID')) console.warn('�
 // Playgama's sandbox CSP only allows playgama.* hosts, so Supabase is unreachable there: ship a
 // solo-vs-AI build (no lobby, rooms, invites or telemetry) until Playgama allows *.supabase.co.
 const offline = target === 'playgama' ? { VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: '' } : {};
-execSync('npx vite build -c vite.portal.config.mjs', { cwd: root, stdio: 'inherit', env: { ...process.env, VITE_PORTAL: target, VITE_PORTAL_BUILD: '1', ...offline } });
+execSync('npx vite build -c vite.portal.config.mjs', { cwd: root, stdio: 'inherit', env: { ...process.env, VITE_PORTAL: target, VITE_PORTAL_BUILD: '1', PORTAL_OUT_DIR: out, ...offline } });
 for (const f of ['robots.txt', 'manifest.webmanifest', 'og.png']) rmSync(resolve(out, f), { force: true });
 // Portal uploaders (and the browser agent that drives them) refuse SVG files; the PNG favicon covers it.
 for (const f of ['icons/icon.svg', 'icons/icon-maskable.svg']) rmSync(resolve(out, f), { force: true });
@@ -49,9 +52,18 @@ if (target === 'playgama') {
   // Bridge reads its config from next to index.html; our own loading screen stays, Bridge's logo goes.
   writeFileSync(resolve(out, 'playgama-bridge-config.json'), JSON.stringify({ disableLoadingLogo: true }, null, 2) + '\n');
 }
-if (target === 'nosdk') {
+if (target === 'nosdk' || native) {
   const leaks = readdirSync(resolve(out, 'assets')).filter((f) => /CrazyGames|Poki|GameDistribution/.test(f) || /sdk\.crazygames|CrazyGames\??\.SDK|updateRoom|poki-sdk|gamedistribution\.com/.test(readFileSync(resolve(out, 'assets', f), 'latin1')));
   if (leaks.length) throw new Error(`nosdk build still references a portal SDK: ${leaks.join(', ')}`);
+}
+if (native) {
+  // The app ships the page inside the bundle: no zip. Invite links must point at the public site,
+  // never at capacitor://localhost (NativePlatform reads VITE_PUBLIC_GAME_URL).
+  if (!hasEnv('VITE_PUBLIC_GAME_URL')) console.warn('⚠ no VITE_PUBLIC_GAME_URL: invite links use the default https://grow-everything.vercel.app/game/');
+  if (!readdirSync(resolve(out, 'assets')).some((f) => /NativePlatform/.test(f))) throw new Error('native build is missing NativePlatform (VITE_PORTAL=native not applied?)');
+  const mb = (readdirSync(out, { recursive: true }).map((f) => resolve(out, String(f))).filter((f) => statSync(f).isFile()).reduce((n, f) => n + statSync(f).size, 0) / 1048576).toFixed(2);
+  console.log(`dist-native ${mb} MB`);
+  process.exit(0);
 }
 rmSync(resolve(root, zipName), { force: true });
 execSync(`zip -qr ../${zipName} .`, { cwd: out });

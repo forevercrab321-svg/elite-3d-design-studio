@@ -25,7 +25,8 @@ export default defineConfig({
   base: './',
   build: {
     target: browserTarget,
-    outDir: resolve(import.meta.dirname, 'dist-portal'),
+    // tools/build-portal.mjs native → dist-native/ (the Capacitor webDir); every portal zip → dist-portal/.
+    outDir: process.env.PORTAL_OUT_DIR ?? resolve(import.meta.dirname, 'dist-portal'),
     emptyOutDir: true,
     rolldownOptions: { output: { codeSplitting: vendorChunks } },
   },

@@ -11,9 +11,11 @@
  * apple-mobile-web-app-capable). There the ⛶ button opens the "Add to Home Screen" steps, and
  * the first landscape session shows them once. Not on portal builds: a portal forbids sending
  * players off-site, and the portal page owns fullscreen there.
+ *
+ * Native apps (Capacitor) are already full screen and locked to landscape by the OS: nothing here.
  */
 import { L } from '../i18n';
-import { PORTAL_BUILD } from '../platform/Platform';
+import { NATIVE_BUILD, PORTAL_BUILD } from '../platform/Platform';
 
 const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const STANDALONE = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
@@ -21,7 +23,7 @@ const HINT_KEY = 'grow-a2hs-hint';
 
 export function installLandscapeMode(): void {
   const coarse = matchMedia('(pointer: coarse)').matches;
-  if (!coarse) return;
+  if (!coarse || NATIVE_BUILD) return;
   const css = document.createElement('style');
   css.textContent = `
 .ge-rotate { position: fixed; inset: 0; z-index: 50; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px;

@@ -14,7 +14,10 @@
  * See the adapters for the SDK doc URLs and platform rules.
  */
 
-export type PlatformName = 'web' | 'crazygames' | 'poki' | 'gamedistribution' | 'playgama';
+export type PlatformName = 'web' | 'crazygames' | 'poki' | 'gamedistribution' | 'playgama' | 'native';
+
+/** A gameplay moment worth a short vibration on phones (NativePlatform; no-op elsewhere). */
+export type HapticMoment = 'ateRival' | 'eaten' | 'stun' | 'tier';
 
 export type RewardedPlacement = 'revive' | 'double_coins';
 
@@ -53,6 +56,14 @@ export interface Platform {
   readonly storage?: { getItem(key: string): string | null; setItem(key: string, value: string): void } | null;
   onPause: (() => void) | null;
   onResume: (() => void) | null;
+  /** Optional: a short vibration for a big local-player moment (native apps only). */
+  haptic?(moment: HapticMoment): void;
+  /**
+   * Optional (native apps): the game's answer to the Android back button once no dialog is open.
+   * Return true if the game handled it (e.g. offered to leave the round); false lets the adapter ask
+   * whether to quit the app.
+   */
+  onBack?: (() => boolean) | null;
 
   // ── Multiplayer room reporting (CrazyGames SDK v3; the other adapters omit these) ──
   /**
@@ -138,12 +149,16 @@ function candidateHosts(): string[] {
  *   'nosdk'           → no third-party SDK code at all (GamePix requires "GamePix SDK or none")
  *   'crazygames'      → CrazyGames SDK only (their terms: no other portal's SDK or branding in the build)
  *   'playgama'        → Playgama Bridge SDK build
+ *   'native'          → Capacitor iOS / Android app (NativePlatform; no portal SDK)
  * Constant-folded by Vite, so the unused adapters' dynamic imports are dropped from the bundle.
  */
 export const PORTAL_TARGET: string = (import.meta.env.VITE_PORTAL as string | undefined) ?? '';
 
 /** True in any zip we hand to a portal: they host the page, so we don't send players off-site. */
 export const PORTAL_BUILD: boolean = import.meta.env.VITE_PORTAL_BUILD === '1';
+
+/** The Capacitor app build (tools/build-portal.mjs native): the page is served from capacitor://localhost / https://localhost. */
+export const NATIVE_BUILD: boolean = PORTAL_TARGET === 'native';
 
 /**
  * `?platform=crazygames|poki|web` wins (use it for local testing: CrazyGames'
@@ -156,6 +171,7 @@ export function detectPlatform(): PlatformName {
   if (PORTAL_TARGET === 'nosdk') return 'web';
   if (PORTAL_TARGET === 'crazygames') return 'crazygames';
   if (PORTAL_TARGET === 'playgama') return 'playgama';
+  if (PORTAL_TARGET === 'native') return 'native';
   try {
     const q = new URLSearchParams(location.search).get('platform');
     if (q === 'crazygames' || q === 'poki' || q === 'web') return q;
@@ -177,7 +193,9 @@ export function fallbackInviteUrl(room: string): string {
     // A clean link: the inviter's name, language or test flags must not travel with it.
     // Framed on a portal CDN (itch.io, Newgrounds…) the page's own URL is not shareable, so
     // invites point at our public site; the room lives on the same backend either way.
+    // The native app's own address (capacitor://localhost) means nothing to a friend either.
     const framed = (() => {
+      if (NATIVE_BUILD) return true;
       try {
         return window.top !== window;
       } catch {
@@ -221,13 +239,16 @@ async function buildPlatform(): Promise<Platform> {
   if (PORTAL_TARGET === 'gamedistribution') {
     const { GameDistributionPlatform } = await import('./GameDistributionPlatform');
     platform = new GameDistributionPlatform();
+  } else if (PORTAL_TARGET === 'native') {
+    const { NativePlatform } = await import('./NativePlatform');
+    platform = new NativePlatform();
   } else if (PORTAL_TARGET === 'playgama') {
     const { PlaygamaPlatform } = await import('./PlaygamaPlatform');
     platform = new PlaygamaPlatform();
-  } else if (PORTAL_TARGET !== 'nosdk' && name === 'crazygames') {
+  } else if (PORTAL_TARGET !== 'nosdk' && PORTAL_TARGET !== 'native' && name === 'crazygames') {
     const { CrazyGamesPlatform } = await import('./CrazyGamesPlatform');
     platform = new CrazyGamesPlatform();
-  } else if (PORTAL_TARGET !== 'nosdk' && PORTAL_TARGET !== 'crazygames' && name === 'poki') {
+  } else if (PORTAL_TARGET !== 'nosdk' && PORTAL_TARGET !== 'crazygames' && PORTAL_TARGET !== 'native' && name === 'poki') {
     const { PokiPlatform } = await import('./PokiPlatform');
     platform = new PokiPlatform();
   } else {
