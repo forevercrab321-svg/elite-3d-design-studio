@@ -61,7 +61,7 @@
 ## 第 4 步：App Store Connect
 
 1. [ ] 【用户】协议、税务和银行：**免费 App 只需接受 Free Apps 协议**；选「卖真钱」时还要签 Paid Apps 协议并填税务/银行
-2. [ ] 【用户】Certificates, Identifiers & Profiles：注册 Bundle ID（如 `app.groweverything.game`，**与 Android `applicationId` 保持一致**，定了就不能改）
+2. [ ] 【用户】Certificates, Identifiers & Profiles：注册 Bundle ID `com.groweverything.game`（**与 Android `applicationId` 和 capacitor.config.ts 一致**，定了就不能改）
 3. [ ] 【用户】App Store Connect → 我的 App → **新建 App**：平台 iOS，名称 `GROW EVERYTHING`（被占用就用 `Grow Everything: Eat the City`），主语言 English (U.S.)，SKU 如 `grow-everything-ios`
 4. [ ] 【用户】**App 信息**：副标题、类别 Games → Action + Casual；隐私政策 URL；内容版权问题（真名已去掉时答「No」）
 5. [ ] 【用户】**年龄分级**：按 `app-store.md` 第 5.2 节回答（含 2026-11-16 起新增的「Shared Location」「Dating and Relationships」两项：均为否），预计 9+ 或 13+
