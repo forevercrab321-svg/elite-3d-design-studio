@@ -187,7 +187,7 @@ Creative Director: "操作感觉有点笨" (the controls feel clumsy), judged on
 | Time to 90 % speed, 80 px throw | 0.17 s | 0.17 s | = (acceleration is a vehicle stat) |
 | Heading settle, 90° thumb swing | 0.17 s, 0° overshoot, 0 reversals | 0.15 s, 0.5° overshoot, 0 reversals | −12 % |
 | Heading settle, 180° thumb pull | 0.37 s | 0.37 s | = (turn-rate cap) |
-| **Re-aim**: hold right 1.5 s, swing back up → settles on screen-up | **never** (22.6° off after 1.5 s) | **0.00 s** (1.3°) | fixed |
+| **Re-aim**: hold right 1.5 s, swing back up → settles on screen-up | **never** (22.6° off after 1.5 s) | **0.10 s** after the swing starts (the swing itself takes 0.08 s; 1.3° off after 1.5 s) | fixed |
 | Camera within 10° of heading after a 90° turn | 1.60 s (max 80° off) | **0.92 s** | −43 % |
 | Same after a 180° turn | 2.27 s (max 159° off) | **1.25 s** (max 145°) | −45 % |
 | Re-press swerve (lift 0.15 s mid-turn, push up) | 36.8° | **16.5°** | −55 % |
@@ -197,7 +197,7 @@ Creative Director: "操作感觉有点笨" (the controls feel clumsy), judged on
 | --- | --- | --- |
 | Time to 90 % speed, 45 px / 80 px | never (80 %) / 0.45 s | **0.45 s** / 0.45 s |
 | Heading settle 90° / 180° | 0.40 / 0.85 s | 0.40 / 0.87 s |
-| Re-aim settle | 1.03 s | **0.12 s** |
+| Re-aim settle (from the start of the 0.08 s swing) | 1.03 s (old timing: from the end of the swing) | **0.12 s** |
 | Camera within 10°, 90° / 180° turn | never (within 2.5 s) / 2.65 s | **1.07 / 1.58 s** |
 | Re-press swerve | 51.9° | **33.0°** |
 | Resting-thumb turn | 14.4° | **0°** |
@@ -218,3 +218,17 @@ Creative Director: "操作感觉有点笨" (the controls feel clumsy), judged on
 - **Releases.** `pointerup`, `pointercancel`, `lostpointercapture`, window `blur` and `visibilitychange` (hidden) now release the stick, the camera drag, keys and the pressed state of DASH.
 - **Haptic on DASH press is not done.** `portal` is not reachable from `Input.ts` (it is created inside `arenaMain`), and `HapticMoment` has no light "dash" moment. The lead could map `e.kind === 'dash'` to a light impact in `arenaMain` `onEvent`, after adding a `'dash'` moment in `Platform.ts` and `NativePlatform.ts`.
 - **Keyboard.** `driveActor`, the chase camera and the autopilot path are unchanged. `measure.mjs` shows the same arcs within noise. Before vs after: W+D 156 vs 143°/s and D-only 139 vs 136°/s (the turn rate depends on the mass collected so far), a 0.1 s tap gives −12° vs −11°, and W/S reverse behaves the same. The run-to-run differences in end speed come from the random round seed (bots and props), not from code: two runs of the same build differ as much as before vs after.
+
+### Review fixes (same day)
+
+- **A trembling light touch made the machine orbit, and the fix to stop it.** A thumb resting 8–15 px out (just past the dead zone) with a 1–2 px tremble swings the stick angle 0.1–0.2 rad a frame. That read as a "deliberate swing", so the stick frame re-latched to the camera every frame, while the camera spring chased the heading: a slow orbit. Now only a clearly deflected stick (output > 0.5, `movementConfig.stickFlickMinOutput`) can count as a swing. A light touch also ignores heading errors below `stick.fineTolerance` (0.18 rad, fading to 0 at the `fineTurn` output), so it does not chase the tremble. The new probe case `tremble` holds a 12 px touch at 45° off-axis with ±1.5 px seeded noise for 2.5 s, measured after the turn has finished. "Rotation over the hold" is the mean heading of the last second minus the first.
+
+  | `tremble` | Rotation over the hold, before fix (99b7077) | Heading band | After fix | Heading band |
+  | --- | --- | --- | --- | --- |
+  | 10 kg | −17° (spinning: 358° band, 37 reversals) | 358° | **−2.0°** | **9.9°** (8 small reversals) |
+  | 3 t | **−89° (−59°/s orbit)** | 150° | **−2.4°** | **9.7°** (7 small reversals) |
+
+  The remaining reversals are 2–3° corrections when the noise steps past the tolerance band: the machine holds its direction, it does not orbit. Every other probe number is unchanged by the fix (launch 0.15/0.45 s, turn90 0.17/0.40 s, turn180 0.38/0.87 s, camera 0.92/1.07 s, re-aim 0.10/0.12 s).
+- **Stale DASH ring fixed.** `Input.setActive(false)` (local death, round end, spectating, game dispose) now resets the cooldown ring to ready. Checked: ring at 0.17 while cooling → 1.0 and "ready" after the local machine dies.
+- **Re-aim timing.** The probe now searches from the start of the thumb swing, as `turn` does. The rows above give those times.
+

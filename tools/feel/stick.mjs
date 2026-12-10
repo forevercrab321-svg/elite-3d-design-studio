@@ -8,6 +8,8 @@
 //              reversals (wobble), and camera lag (time until the camera sits within 10° of the heading);
 //   reaim    — hold the thumb right while the camera swings round, then swing it back up: time for
 //              the heading to settle on "up the screen as it is now";
+//   tremble  — a light 12 px off-axis touch with ±1.5 px noise for 2.5 s: net rotation and reversals
+//              (must hold a direction, never slowly orbit);
 //   repress  — drive, turn right, lift the thumb for 0.15 s and push "up" again: how far the machine
 //              swerves away from the way it was facing (0° = "up" means straight ahead);
 //   jitter   — touch down at rest and wiggle 3 px (a resting thumb): heading change and metres moved.
@@ -159,8 +161,10 @@ async function reaim() {
   const f0 = log.at(-1);
   const t0 = f0.t;
   const screenUp = f0.cam;
+  const i0 = log.length;
   await drag(45, 0, 0, -45, 5, true);
-  const s = await run(90);
+  await run(90);
+  const s = log.slice(i0); // includes the swing frames, like turn()
   await touch('touchEnd');
   await run(30);
   const err = s.map((f) => Math.abs(wrap(f.h - screenUp)));
@@ -168,7 +172,43 @@ async function reaim() {
   for (let i = err.length - 1; i >= 0; i--) if (err[i] >= (5 * Math.PI) / 180) { settle = i + 1 < err.length ? s[i + 1].t - t0 : null; break; }
   if (settle === null && err[0] < (5 * Math.PI) / 180) settle = 0;
   const r = { settle, camOff: Math.abs(deg(wrap(f0.cam - f0.h))), endErr: deg(err.at(-1)) };
-  console.log(`reaim (hold right 1.5 s, swing back up): heading settles on screen-up after ${fx(settle)} s (camera was ${r.camOff.toFixed(0)}° off the heading; error after 1.5 s ${r.endErr.toFixed(1)}°)`);
+  console.log(`reaim (hold right 1.5 s, swing back up): heading settles on screen-up ${fx(settle)} s after the swing starts (swing itself 0.08 s) (camera was ${r.camOff.toFixed(0)}° off the heading; error after 1.5 s ${r.endErr.toFixed(1)}°)`);
+  return r;
+}
+
+async function tremble() {
+  // A light touch held off-axis (12 px out at 45° right of up, just past the dead zone) with
+  // ±1.5 px tremble for 2.5 s: the machine must hold a direction, not slowly orbit.
+  await reset();
+  await run(6);
+  await touch('touchStart');
+  const bx = 12 * Math.sin(Math.PI / 4), by = -12 * Math.cos(Math.PI / 4);
+  await drag(0, 0, bx, by, 3, false);
+  await run(90); // a light touch turns slowly (heavy: ~0.7 s for 45°): measure once it has turned
+  const i0 = log.length;
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 3 - 1.5;
+  for (let k = 0; k < 150; k++) {
+    await touch('touchMove', bx + rnd(), by + rnd());
+    await run(1);
+  }
+  await touch('touchEnd');
+  await run(20);
+  const s = log.slice(i0, i0 + 150);
+  let rev = 0, prev = 0;
+  for (let i = 1; i < s.length; i++) {
+    const r = wrap(s[i].h - s[i - 1].h);
+    if (Math.abs(r) < 1e-3) continue; // ignore sub-0.06° numeric noise
+    if (prev && Math.sign(r) !== Math.sign(prev)) rev++;
+    prev = r;
+  }
+  if (process.env.DBG) console.log('   heading° vs start, every 0.25 s:', s.filter((_, i) => i % 15 === 0).map((f) => deg(wrap(f.h - s[0].h)).toFixed(1)).join(' '), '| camera−heading°:', s.filter((_, i) => i % 30 === 0).map((f) => deg(wrap(f.cam - f.h)).toFixed(0)).join(' '));
+  // Orbit = sustained rotation: the mean heading over the last second vs the first second.
+  const rel = s.map((f) => deg(wrap(f.h - s[0].h)));
+  const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+  const drift = mean(rel.slice(-60)) - mean(rel.slice(0, 60));
+  const r = { rev, drift, rate: drift / 1.5, band: Math.max(...rel) - Math.min(...rel) };
+  console.log(`tremble (12 px light touch ±1.5 px, 2.5 s): sustained rotation ${drift.toFixed(1)}° (${r.rate.toFixed(1)}°/s), heading band ${r.band.toFixed(1)}°, heading-rate reversals ${rev}`);
   return r;
 }
 
@@ -197,7 +237,8 @@ const t90 = await turn('turn90 (thumb swings up → right)', 45, 0, true);
 const t180 = await turn('turn180 (thumb pulls up → down)', 0, 45, false);
 const rp = await repress();
 const ra = await reaim();
+const tr = await tremble();
 const jt = await jitter();
 const m = await p.evaluate(() => Math.round(__ARENA__.game().local.mass));
-console.log(JSON.stringify({ mass: m, launch45: l45, launch80: l80, turn90: t90, turn180: t180, repress: rp, reaim: ra, jitter: jt }));
+console.log(JSON.stringify({ mass: m, launch45: l45, launch80: l80, turn90: t90, turn180: t180, repress: rp, reaim: ra, tremble: tr, jitter: jt }));
 await b.close();
