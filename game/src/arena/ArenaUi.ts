@@ -159,6 +159,7 @@ const CSS = `
 /* Name tags: on screen over the machine; off screen only the 2 nearest rivals, as coloured pills on the side edges. */
 #arena .tag { position: absolute; transform: translate(-50%, -100%); font-size: var(--ge-fs-xs); font-weight: 800; letter-spacing: .03em; padding: 2px 8px; border-radius: 999px; background: rgba(14,16,20,.6); white-space: nowrap; font-variant-numeric: tabular-nums; }
 #arena .tag.me { background: none; border: 0 !important; }
+#arena .tag { transition: opacity .15s; } #arena .tag.under { opacity: 0; }
 #arena .tag .say { display: block; font-size: 26px; line-height: 1.1; text-align: center; margin: -34px 0 4px; filter: drop-shadow(0 2px 4px rgba(0,0,0,.5)); }
 #arena .tag.edge { display: flex; align-items: center; gap: 4px; max-width: 180px; box-sizing: border-box; transform: translateY(-50%); padding: 3px 11px; font-size: var(--ge-fs-sm); color: #16181a; border: 0 !important; box-shadow: 0 2px 10px rgba(0,0,0,.35); }
 #arena .tag.edge .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -207,7 +208,7 @@ body:has(.ge-dash) #arena .emotes { right: calc(132px + var(--ge-sr)); bottom: c
 body.ge-clip #arena .board, body.ge-clip #arena .map, body.ge-clip #arena .emotes, body.ge-clip #arena .menu, body.ge-clip #arena .ticker, body.ge-clip #arena .lm, body.ge-clip #arena .warm, body.ge-clip #hud .legend, body.ge-clip .ge-full, body.ge-clip .ge-dash { display: none !important; }
 body.ge-clip #arena .topc { top: auto; bottom: 28px; }
 #arena:has(.res:not([hidden])) .overlay :is(.emotes, .menu, .warm, .tags, .pw) { display: none; }
-body:has(#arena .lobby:not([hidden])) :is(.ge-dash, .ge-stick, .ge-hint), body:has(#arena .res:not([hidden])) :is(.ge-dash, .ge-stick, .ge-hint), body:has(#arena .lobby:not([hidden])) #hud { display: none; }
+body:has(#arena .lobby:not([hidden])) :is(.ge-dash, .ge-stick, .ge-hint), body:has(#arena .res:not([hidden])) :is(.ge-dash, .ge-stick, .ge-hint), body:has(#arena .lobby:not([hidden])) #hud, body:has(#arena .res:not([hidden])) #hud { display: none; }
 /* The first touch already asks for fullscreen; in the lobby the corner belongs to the tools. */
 body:has(#arena .lobby:not([hidden])) .ge-full { display: none; }
 @media (max-width: 1100px) { #arena .tools .lbl { display: none; } }
@@ -292,6 +293,10 @@ export class ArenaUi {
   private tickerAnim: Animation | null = null;
   /** performance.now() until which a HUD banner owns the event text, and the line waiting for it. */
   private bannerUntil = 0;
+  /** Rects of the banner / event line while they show (measured when they appear): name tags fade under them. */
+  private bannerRect: DOMRect | null = null;
+  private tickRect: DOMRect | null = null;
+  private tickUntil = 0;
   private pending: { text: string; tone: string; at: number } | null = null;
   private lastCombo = 0;
   private cuBracket = 0;
@@ -671,8 +676,9 @@ export class ArenaUi {
     });
     g.onFeed = (text, tone) => this.feed(text, tone);
     // Banners and the event line are mutually exclusive: a banner hides the line until it is gone.
-    g.hud.onBanner = (seconds) => {
+    g.hud.onBanner = (seconds, rect) => {
       this.bannerUntil = performance.now() + seconds * 1000 * 0.85;
+      this.bannerRect = rect;
       this.tickerAnim?.cancel();
       this.tickerAnim = null;
       (this.overlay.querySelector('.ticker') as HTMLElement).style.opacity = '0';
@@ -862,9 +868,11 @@ export class ArenaUi {
     }
     if (now - this.tickerAt < 1400 && rank < this.tickerRank) return;
     this.tickerAt = now;
+    this.tickUntil = now + 2800;
     this.tickerRank = rank;
     el.textContent = text;
     el.className = `ticker ${tone}`;
+    this.tickRect = el.getBoundingClientRect();
     this.tickerAnim?.cancel();
     this.tickerAnim = el.animate(
       [
@@ -1043,6 +1051,7 @@ export class ArenaUi {
     }
     if (y === null) return false;
     tag.classList.add('edge');
+    tag.classList.remove('under');
     tag.classList.toggle('l', side === 'l');
     tag.classList.toggle('r', side === 'r');
     tag.style.top = `${y}px`;
@@ -1082,8 +1091,14 @@ export class ArenaUi {
       tag.dataset.wt = String(now);
     }
     const half = w / 2 + 4;
-    tag.style.left = `${Math.min(innerWidth - half - this.lay.sr, Math.max(half + this.lay.sl, x))}px`;
+    const cx = Math.min(innerWidth - half - this.lay.sr, Math.max(half + this.lay.sl, x));
+    tag.style.left = `${cx}px`;
     tag.style.top = `${y}px`;
+    // Under a banner or the event line, a label fades out until they are gone.
+    const h = (tag.firstElementChild as HTMLElement).hidden ? 22 : 56;
+    const hit = (r: DOMRect | null, until: number) => !!r && now < until && cx + w / 2 > r.left - 6 && cx - w / 2 < r.right + 6 && y > r.top - 6 && y - h < r.bottom + 6;
+    const under = hit(this.bannerRect, this.bannerUntil) || hit(this.tickRect, this.tickUntil);
+    if (tag.classList.contains('under') !== under) tag.classList.toggle('under', under);
   }
 
   /** Halloween: each villain's name over its head; off screen, an edge pill when it is close. */
@@ -1260,6 +1275,9 @@ export class ArenaUi {
     this.tickerAnim = null;
     this.tickerRank = -1;
     this.bannerUntil = 0;
+    this.bannerRect = null;
+    this.tickRect = null;
+    this.tickUntil = 0;
     this.pending = null;
     this.boardRows = 0;
     this.lay.dirty = true;

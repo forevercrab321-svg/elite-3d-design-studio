@@ -11,7 +11,8 @@ import { GE_TOKENS } from '../arena/uiTokens';
  */
 const CSS = `
 #hud { ${GE_TOKENS} --ge-glass: rgba(14,16,20,.55); --ge-glass-line: rgba(255,255,255,.12); }
-#hud { position: fixed; inset: 0; pointer-events: none; font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'Inter', system-ui, sans-serif; color: var(--ge-ink); -webkit-font-smoothing: antialiased; }
+/* Above the arena overlay (name tags): banners are never drawn under a label. Nothing here takes input. */
+#hud { position: fixed; inset: 0; z-index: 6; pointer-events: none; font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'Inter', system-ui, sans-serif; color: var(--ge-ink); -webkit-font-smoothing: antialiased; }
 /* Growth cluster: tier ring (fills toward the next size class) · mass (tabular, fixed box) · next class. */
 #hud .panel { position: absolute; left: calc(24px + var(--ge-sl)); bottom: calc(22px + var(--ge-sb)); display: grid; grid-template-columns: 48px 1fr; align-items: center; gap: 10px; width: 236px; box-sizing: border-box; padding: 5px 16px 5px 5px; border-radius: 999px;
   background: var(--ge-glass); border: 1px solid var(--ge-glass-line); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
@@ -212,12 +213,13 @@ export class Hud {
   }
 
   /** Arena: told whenever a banner goes up, so the event line can stay out of its way. */
-  onBanner: ((seconds: number) => void) | null = null;
+  onBanner: ((seconds: number, rect: DOMRect) => void) | null = null;
 
   showBanner(big: string, sub: string, seconds = 2.2): void {
-    this.onBanner?.(seconds);
     (this.banner.querySelector('.big') as HTMLElement).textContent = big;
     (this.banner.querySelector('.sub') as HTMLElement).textContent = sub;
+    // Measured once per banner (not per frame): the arena keeps name tags and the event line off it.
+    if (this.onBanner) this.onBanner(seconds, this.banner.getBoundingClientRect());
     this.banner.animate(
       [
         { opacity: 0, transform: 'translateX(-50%) scale(.9)', letterSpacing: '.3em' },
