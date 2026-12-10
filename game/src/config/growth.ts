@@ -42,6 +42,7 @@ export const movementConfig = {
   // (a resting or slowly drifting thumb keeps the frame latched, so holding a direction never orbits).
   stickRelatchAngle: 0.6, // rad of thumb sweep for a full re-latch
   stickFlickSpeed: 2, // rad/s of thumb rotation that counts as a deliberate swing
+  stickFlickMinOutput: 0.5, // stick output below this never counts as a swing (a trembling light touch)
   /** Touch joystick geometry and response (Input.ts). */
   stick: {
     radius: 60, // CSS px from the centre to full throw
@@ -50,6 +51,7 @@ export const movementConfig = {
     curve: 1.3, // response exponent between dead zone and saturation: fine control near the centre
     zone: 0.45, // left fraction of the screen where a touch places the joystick
     fineTurn: 0.35, // below this output the turn rate scales down (a light touch steers gently)
+    fineTolerance: 0.18, // rad of heading error a resting light touch ignores (fades to 0 at fineTurn)
   },
   brakeFactor: 2.4, // S while rolling forward brakes this much harder than coasting
   dash: { speedMultiplier: 2.1, duration: 0.28, cooldown: 1.1 },

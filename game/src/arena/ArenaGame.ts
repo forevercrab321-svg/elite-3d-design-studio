@@ -481,7 +481,10 @@ export class ArenaGame {
             const lat = this.stickLatch;
             if (!lat || this.rig.sinceDrag < 0.1) this.stickLatch = { yaw, ang, w: 0 };
             else {
-              const swept = Math.abs(Math.atan2(Math.sin(ang - lat.ang), Math.cos(ang - lat.ang)));
+              // Only a clearly deflected thumb can swing: near the centre a 1–2 px tremble swings the
+              // angle a lot, and re-latching on that would let the camera spring drag the frame round.
+              const deflected = Math.hypot(intents.forward, intents.right) > MC.stickFlickMinOutput;
+              const swept = deflected ? Math.abs(Math.atan2(Math.sin(ang - lat.ang), Math.cos(ang - lat.ang))) : 0;
               lat.ang = ang;
               lat.w += (swept / dt - lat.w) * Math.min(1, 20 * dt);
               let k = Math.abs(ang) < 0.5 ? Math.min(1, MC.stickRelatchRate * dt) : 0;
@@ -678,7 +681,14 @@ export class ArenaGame {
     const top = this.topSpeed(a);
     const accel = (top / (MC.accelSeconds * (1 + MC.accelMassDrag * massLog))) * a.vehicle.accel;
     let turnRate = (MC.baseTurnRate / (1 + MC.turnMassDrag * massLog)) * a.vehicle.turn;
-    if (fine) turnRate *= THREE.MathUtils.clamp(Math.hypot(wx, wz) / MC.stick.fineTurn, 0.3, 1);
+    // A light thumb also gets a small heading tolerance (fading out by fineTurn): a 1–2 px tremble near
+    // the stick centre swings the direction several degrees, and chasing it reads as wobble.
+    let tol = 0;
+    if (fine) {
+      const m = Math.hypot(wx, wz);
+      turnRate *= THREE.MathUtils.clamp(m / MC.stick.fineTurn, 0.3, 1);
+      tol = MC.stick.fineTolerance * Math.max(0, 1 - m / MC.stick.fineTurn);
+    }
     const stunned = this.matchTime < a.stunUntil;
     let mag = stunned ? 0 : Math.min(1, Math.hypot(wx, wz));
     this.updateDash(a, dt, dash, stunned);
@@ -690,7 +700,7 @@ export class ArenaGame {
       wz /= mag;
       const want = Math.atan2(-wx, -wz);
       const diff = Math.atan2(Math.sin(want - a.heading), Math.cos(want - a.heading));
-      turn = THREE.MathUtils.clamp(diff, -turnRate * dt, turnRate * dt);
+      turn = Math.abs(diff) <= tol ? 0 : THREE.MathUtils.clamp(diff, -turnRate * dt, turnRate * dt);
       a.heading += turn;
       targetSpeed = mag * top * THREE.MathUtils.clamp(Math.cos(diff), 0.25, 1);
     } else mag = 0;

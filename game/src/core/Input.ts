@@ -261,7 +261,10 @@ export class Input {
   setActive(on: boolean): void {
     if (on === this.active) return;
     this.active = on;
-    if (!on) this.releaseStick();
+    if (!on) {
+      this.releaseStick();
+      this.setDashCharge(1); // death, round end, spectate: no stale cooldown ring into the next round
+    }
     this.syncHint();
   }
 
