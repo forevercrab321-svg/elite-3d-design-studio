@@ -20,6 +20,9 @@ import { ArenaGame } from './ArenaGame';
 import { ArenaSession, type MatchState } from './ArenaSession';
 import { ArenaUi } from './ArenaUi';
 import { HubUi, type HubChoice } from './HubUi';
+import { HomeGarage } from './HomeGarage';
+import { autoName, reroll } from './autoName';
+import { VEHICLE_ORDER, type VehicleLook } from '../config/vehicles';
 import { cleanName } from './nameFilter';
 import type { CameraMode } from '../systems/CameraRig';
 import { addCoins, award, progress, unlockGift, useProgressStore } from './progress';
@@ -39,8 +42,8 @@ export async function runArena(ctx: AppContext): Promise<void> {
   // Portal SDK (CrazyGames / Poki) or our own site; never throws, bounded wait.
   const portal = await createPlatform();
   if (portal.storage) useProgressStore(portal.storage);
-  // Name: ?name= › the one typed here before › the portal account (CrazyGames asks multiplayer games to show it) › random.
-  const randomName = `${L('玩家', 'Player')}${Math.floor(Math.random() * 900 + 100)}`;
+  // Name: ?name= › the one typed here before › the portal account (CrazyGames asks multiplayer games to show it) › generated (adjective + noun).
+  const randomName = autoName();
   // Camera: follow view or first-person cab view (V / 🎥), remembered across visits.
   let camMode: CameraMode = savedCameraMode();
   const toggleCamera = (): void => {
@@ -77,6 +80,9 @@ export async function runArena(ctx: AppContext): Promise<void> {
       forgetSkyBakes(renderer);
       for (const g of [game, preview]) if (g) envFor(g.scene, g.city);
     });
+  // Home choices (vehicle, level): remembered on this device; they carry into the room's lobby.
+  let homeVehicle = savedVehicle();
+  let homeCity = savedCity();
   const usePipeline = (g: ArenaGame) => {
     pipeline?.dispose();
     pipeline = new RenderPipeline(renderer, g.scene, g.camera, quality);
@@ -156,7 +162,19 @@ export async function runArena(ctx: AppContext): Promise<void> {
    * shows "Starting…": `stopLoop` ends its flyover loop, `dispose` removes it.
    */
   async function showHub(h: HubLike): Promise<{ choice: HubChoice; stopLoop: () => void; dispose: () => void }> {
-    buildPreview(CITIES[0].id);
+    buildPreview(homeCity);
+    // The player's machine on its pad in the level's own streets (HomeGarage), rebuilt with the level.
+    let garage: HomeGarage | null = null;
+    const looks = () => {
+      const p = progress();
+      garage?.setLook(homeVehicle, p.skin, p.hat);
+    };
+    const newGarage = () => {
+      garage?.dispose();
+      garage = preview ? new HomeGarage(lib, preview.scene, preview.camera, preview.city, preview.world) : null;
+      looks();
+    };
+    newGarage();
     h.setSource(() => ({ room: null, state: 'hub', announce: null }));
     track('room_browser_view', {});
     const hubUi = new HubUi(h, {
@@ -170,35 +188,95 @@ export async function runArena(ctx: AppContext): Promise<void> {
         }
         return nickname;
       },
+      rerollName: () => {
+        // A fresh generated name replaces a typed one (the portal account name may apply again next visit).
+        nickname = autoName(reroll());
+        try {
+          localStorage.removeItem('grow-arena-name');
+        } catch {
+          /* private mode */
+        }
+        return nickname;
+      },
+      vehicle: () => homeVehicle,
+      setVehicle: (v) => {
+        homeVehicle = v;
+        saveHome('grow-arena-vehicle', v);
+        looks();
+        track('home_vehicle', { vehicle: v });
+      },
+      city: () => homeCity,
+      setCity: (id) => {
+        homeCity = id;
+        saveHome('grow-arena-city', id);
+        buildPreview(id);
+        newGarage();
+      },
+      spin: (px) => garage?.nudge(px),
+      volumes: (music, sfx) => audio?.setVolumes(music, sfx),
+      panels: {
+        equipped: () => looks(),
+        // No room yet: the shop's "share" sends the game itself.
+        invite: async () => {
+          const u = new URL(NATIVE_BUILD ? PUBLIC_GAME_URL : location.origin + location.pathname);
+          u.searchParams.set('utm_source', 'invite');
+          return { url: u.toString(), text: L('来玩 GROW EVERYTHING：从一个易拉罐吃到整座城市，最多 4 人联机！👉', 'Play GROW EVERYTHING: start as a can, end up eating the whole city — up to 4 players! 👉') };
+        },
+        externalLinks: portal.name === 'web' && !PORTAL_BUILD,
+        shared: (channel) => {
+          track('share_click', { channel });
+          if (unlockGift('share').length) track('gift_unlock', { rule: 'share' });
+        },
+        previewHorn: (horn) => audio?.handle({ kind: 'horn', horn }),
+        volumes: (music, sfx) => audio?.setVolumes(music, sfx),
+        changed: () => undefined,
+      },
       onStory: () => {
         location.hash = 'story';
         location.reload();
       },
     });
+    // Android back on the home: close the shop / sheet first; otherwise the app may ask to quit.
+    portal.onBack = () => hubUi.back();
     let last = performance.now();
+    let focus = hubUi.focus();
+    const refocus = () => (focus = hubUi.focus());
+    addEventListener('resize', refocus);
     resize();
     renderer.setAnimationLoop((now) => {
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
-      flyover(dt);
+      if (garage) garage.update(dt, focus.x, focus.y, innerWidth, innerHeight);
+      else flyover(dt);
       render();
     });
     loaded();
     // [platform-room] CrazyGames can raise isInstantMultiplayer only after loadingStop (its QA
-    // "Reload with Instant Multiplayer" does): watch it while the browser is up and, once set, skip
-    // the browser into a new private room as if the player had pressed Create.
+    // "Reload with Instant Multiplayer" does): watch it while the home is up and, once set, skip
+    // it into a new private room as if the player had pressed Create.
     let watch = 0;
     const instant = new Promise<HubChoice>((res) => {
       if (!portal.instantMultiplayer) return;
       watch = window.setInterval(() => {
         if (!portal.instantMultiplayer?.()) return;
         window.clearInterval(watch);
+        hubUi.busy();
         res({ kind: 'room', code: newRoomCode(), from: 'create', create: true, pub: false, warmup: false });
       }, 300);
     });
     const c = await Promise.race([hubUi.show(), instant]);
     window.clearInterval(watch);
-    return { choice: c, stopLoop: () => renderer.setAnimationLoop(null), dispose: () => hubUi.dispose() };
+    portal.onBack = undefined;
+    return {
+      choice: c,
+      stopLoop: () => {
+        renderer.setAnimationLoop(null);
+        removeEventListener('resize', refocus);
+        garage?.dispose();
+        garage = null;
+      },
+      dispose: () => hubUi.dispose(),
+    };
   }
 
   let lobbyDirty = true;
@@ -249,6 +327,9 @@ export async function runArena(ctx: AppContext): Promise<void> {
   // Public / friends-only: the creator's choice; a joiner from the public list knows it is public
   // (so a joiner who becomes host keeps it listed); anyone else adopts the room's own setting.
   if (choice) session.setPublic(choice.pub, choice.create);
+  // The machine picked on the home drives in the round; the level too, in a room of our own.
+  session.setVehicle(homeVehicle);
+  if (choice?.create) session.setCity(homeCity);
   if (hub) {
     const room = net instanceof SupabaseNet ? net : null;
     hub.setSource(() => ({
@@ -644,6 +725,35 @@ function savedCameraMode(): CameraMode {
     return localStorage.getItem('grow-arena-camera') === 'first' ? 'first' : 'third';
   } catch {
     return 'third';
+  }
+}
+
+/** Home choices on this device (a locked or unknown level falls back to the first city). */
+function savedVehicle(): VehicleLook {
+  try {
+    const v = localStorage.getItem('grow-arena-vehicle') as VehicleLook | null;
+    if (v && VEHICLE_ORDER.includes(v)) return v;
+  } catch {
+    /* private mode */
+  }
+  return 'collector';
+}
+
+function savedCity(): string {
+  try {
+    const c = cityById(localStorage.getItem('grow-arena-city') ?? '');
+    if (c && c.level <= progress().unlocked) return c.id;
+  } catch {
+    /* private mode */
+  }
+  return CITIES[0].id;
+}
+
+function saveHome(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    /* private mode: the choice lasts for this visit */
   }
 }
 
