@@ -61,6 +61,12 @@ if (native) {
   // never at capacitor://localhost (NativePlatform reads VITE_PUBLIC_GAME_URL).
   if (!hasEnv('VITE_PUBLIC_GAME_URL')) console.warn('⚠ no VITE_PUBLIC_GAME_URL: invite links use the default https://grow-everything.vercel.app/game/');
   if (!readdirSync(resolve(out, 'assets')).some((f) => /NativePlatform/.test(f))) throw new Error('native build is missing NativePlatform (VITE_PORTAL=native not applied?)');
+  // Store review: no villain real names and no horror wording that pushes the age rating (case-sensitive:
+  // the internal id 'cannibal' stays).
+  for (const f of readdirSync(resolve(out, 'assets')).filter((f) => f.endsWith('.js'))) {
+    const hit = readFileSync(resolve(out, 'assets', f), 'utf8').match(/Yang Yongxin|Hannibal|Norman Bates|杨永信|汉尼拔|诺曼|Cannibal|Psycho|食人魔|惊魂|戒网瘾/);
+    if (hit) throw new Error(`native build contains "${hit[0]}" (${f})`);
+  }
   const mb = (readdirSync(out, { recursive: true }).map((f) => resolve(out, String(f))).filter((f) => statSync(f).isFile()).reduce((n, f) => n + statSync(f).size, 0) / 1048576).toFixed(2);
   console.log(`dist-native ${mb} MB`);
   process.exit(0);
