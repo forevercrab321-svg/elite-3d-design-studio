@@ -176,3 +176,45 @@ Tool: `tools/.wip/camocc.mjs` (autopilot solo match, full 5 min, one sample ever
 - The camera fix makes **no measurable difference** (3.7% → 3.5% is within run-to-run noise; the per-city swings go both ways). It is kept because it is logically correct (the look-ahead point can sit inside a wall) and harmless.
 - The wall-filling frame seen in the first marketing capture was not reproduced by the audit; likely a brief moment next to a large edible object. The promo clip stays unpublished until a re-capture is reviewed.
 - Possible follow-up (not done): fade small props that sit between the camera and the player.
+
+## 2026-12-10 — Touch control feel (mobile UI plan, Task 3)
+
+Creative Director: "操作感觉有点笨" (the controls feel clumsy), judged on phones. Probe: `node tools/feel/stick.mjs [base] [--mass 3000]`. It uses real CDP touch, like a thumb: touch down, then a drag over 4–5 frames, with the sim stepped at 1/60 s. Rivals are frozen far away, and the machine is reset to the spawn for each scenario. Keyboard regression: `node tools/feel/measure.mjs`. Paris, solo, `?test=1`. Collisions with street props add some noise, about ±0.02 s on times and ±5 % on speed.
+
+| Metric (start mass ≈ 10 kg) | Before | After | Change |
+| --- | --- | --- | --- |
+| Time to 90 % speed, 45 px thumb throw | never (caps at 80 %) | **0.15 s** | reaches full speed |
+| Time to 90 % speed, 80 px throw | 0.17 s | 0.17 s | = (acceleration is a vehicle stat) |
+| Heading settle, 90° thumb swing | 0.17 s, 0° overshoot, 0 reversals | 0.15 s, 0.5° overshoot, 0 reversals | −12 % |
+| Heading settle, 180° thumb pull | 0.37 s | 0.37 s | = (turn-rate cap) |
+| **Re-aim**: hold right 1.5 s, swing back up → settles on screen-up | **never** (22.6° off after 1.5 s) | **0.00 s** (1.3°) | fixed |
+| Camera within 10° of heading after a 90° turn | 1.60 s (max 80° off) | **0.92 s** | −43 % |
+| Same after a 180° turn | 2.27 s (max 159° off) | **1.25 s** (max 145°) | −45 % |
+| Re-press swerve (lift 0.15 s mid-turn, push up) | 36.8° | **16.5°** | −55 % |
+| Resting thumb (3 px wiggle) at rest | turns 18.4° | **0°** | dead zone |
+
+| Metric (heavy, 3 t) | Before | After |
+| --- | --- | --- |
+| Time to 90 % speed, 45 px / 80 px | never (80 %) / 0.45 s | **0.45 s** / 0.45 s |
+| Heading settle 90° / 180° | 0.40 / 0.85 s | 0.40 / 0.87 s |
+| Re-aim settle | 1.03 s | **0.12 s** |
+| Camera within 10°, 90° / 180° turn | never (within 2.5 s) / 2.65 s | **1.07 / 1.58 s** |
+| Re-press swerve | 51.9° | **33.0°** |
+| Resting-thumb turn | 14.4° | **0°** |
+
+### Hypotheses (from the code, tested with the probe)
+
+1. **Confirmed: a comfortable thumb throw never reached top speed.** The stick was linear to 56 px, so a 45 px throw gave 80 % speed. Now the stick has a 60 px radius, a 0.12 dead zone, and saturates at 0.7 × radius (42 px) with a 1.3 curve, so small throws give a fine crawl. A thumb sliding past the rim drags the base with it, so reversing never needs a long trip back across the old centre.
+2. **Confirmed: a resting thumb twitched the machine.** With no dead zone, 3 px of jitter at rest swung the heading 18° at the full turn rate. Now the dead zone stops that, and a light touch turns proportionally slower: turn rate × clamp(output / 0.35, 0.3, 1). This applies to the human stick only.
+3. **Confirmed, and the main cause: the camera lagged and the stick frame went stale.** The camera swung behind the heading 1.2 s late, at 1.8 × speed-ratio per second: 1.6–2.3 s to settle, and up to 159° off, so you drove towards the camera after a U-turn. Worse, the held direction stayed latched to the old camera. After holding right while the camera came round, swinging the thumb "up" turned the machine towards where up *had been*, so it never settled on screen-up. Two fixes:
+   - In touch play the camera now follows the heading on a closed-form critically damped spring (ω 4.5 rad/s, `cameraConfig.touchAlignOmega`). It runs fully while the stick is held and scales with speed when the stick is released. It waits 0.8 s after a camera drag and never overshoots.
+   - A deliberate thumb swing (faster than 2 rad/s) re-latches the stick frame to the current camera, in proportion to the angle swept (a full re-latch every 0.6 rad). A held or slowly drifting thumb keeps the frame latched, so holding a direction still never orbits (0 heading-rate reversals while holding right for 2.5 s).
+4. **Refuted: turning was not wobbly or slow at the source.** The old steering is rate-capped and lands exactly on the target, which is already time-optimal and critically damped in effect: 0 overshoot, 0 reversals. The pure 90°/180° settle times are bounded by the turn-rate cap, which is shared with the AI rivals and scaled by the vehicle's `turn` stat and the mass drag. The plan forbids stat changes, so these stay the same, and the **≥ 25 % heading-settle target is not met for a pure turn from a lined-up camera, for that reason**. The settle time a player actually feels when re-aiming after the camera has moved improved from never / 1.03 s to 0.00 / 0.12 s.
+
+### Other changes
+
+- **Floating joystick.** It appears where the thumb lands on the left 45 % of the canvas, never under HUD buttons (those are separate elements, so a touch that starts on one never reaches the stick). The ring is kept inside the safe area. A faint pulsing hint ring shows the stick area until the first stick touch of the session, only while a round is live.
+- **DASH.** The button is 96 px at the same bottom-right spot. A cooldown ring sweeps round it, driven from the game each step, and it pops when the dash is ready again. Pressing it scales the button down. It has its own pointer capture, so the stick and DASH work at the same time.
+- **Releases.** `pointerup`, `pointercancel`, `lostpointercapture`, window `blur` and `visibilitychange` (hidden) now release the stick, the camera drag, keys and the pressed state of DASH.
+- **Haptic on DASH press is not done.** `portal` is not reachable from `Input.ts` (it is created inside `arenaMain`), and `HapticMoment` has no light "dash" moment. The lead could map `e.kind === 'dash'` to a light impact in `arenaMain` `onEvent`, after adding a `'dash'` moment in `Platform.ts` and `NativePlatform.ts`.
+- **Keyboard.** `driveActor`, the chase camera and the autopilot path are unchanged. `measure.mjs` shows the same arcs within noise. Before vs after: W+D 156 vs 143°/s and D-only 139 vs 136°/s (the turn rate depends on the mass collected so far), a 0.1 s tap gives −12° vs −11°, and W/S reverse behaves the same. The run-to-run differences in end speed come from the random round seed (bots and props), not from code: two runs of the same build differ as much as before vs after.
