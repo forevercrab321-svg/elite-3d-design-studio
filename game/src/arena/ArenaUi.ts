@@ -2,259 +2,274 @@ import * as THREE from 'three';
 import { arenaConfig as A, roundSecondsFor } from '../config/arena';
 import { HALLOWEEN as HW, HUNTERS, hunterName, isHalloween } from '../config/halloween';
 import { SLOT_COLORS, VEHICLES, VEHICLE_ORDER, type VehicleLook } from '../config/vehicles';
-import { CITIES } from '../world/cities';
+import { CITIES, cityById } from '../world/cities';
 import type { ArenaGame, Standing } from './ArenaGame';
-import { awards } from './comedy';
+import { EMOTES } from './comedy';
 import { L, otherLangLabel, toggleLang } from '../i18n';
 import type { ArenaSession } from './ArenaSession';
 import { progress } from './progress';
 import { ArenaPanels, type PanelHooks } from './ArenaPanels';
 import { GE_TOKENS } from './uiTokens';
 import type { HubLike } from '../net/Hub';
+import type { WorldObject } from '../world/World';
 
 /**
- * Arena UI (DOM over the canvas): lobby, in-round overlay (timer, scoreboard, kill feed,
- * countdown, respawn, name tags) and the results podium. Chinese first, English secondary.
+ * Arena UI (DOM over the canvas): the waiting-room lobby, the in-round overlay and the results card.
+ * Mobile-first (landscape phone), one accent over dark glass:
+ *  - round: top-left ⏸ menu + growth cluster (Hud.ts) · top-centre timer (+ warm-up pill, one status
+ *    chip, one transient event line) · top-right rank chip with a compact top 3 · bottom-right one 😀
+ *    button (left of DASH) that opens the emote fan. The centre stays clear except transient text.
+ *  - lobby: one panel — room code + invite, city / vehicle chips (tap to change), the players, Start/Ready.
+ *  - results: big rank, three stat tiles, Play again; Share and Home secondary.
  * Player names are other people's input: always set with textContent.
  */
 const CSS = `
-/* Design tokens: one type scale, one spacing scale, one radius scale, one accent. */
-#arena { ${GE_TOKENS} }
-#arena { position: fixed; inset: 0; pointer-events: none; font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif; color: var(--ge-ink); -webkit-font-smoothing: antialiased; z-index: 5; }
+#arena { ${GE_TOKENS} --ge-glass: rgba(14,16,20,.55); --ge-glass-line: rgba(255,255,255,.12); }
+/* The side padding only carries the safe-area insets for JS (absolute children use the padding box). */
+#arena { position: fixed; inset: 0; box-sizing: border-box; padding: 0 var(--ge-sr) 0 var(--ge-sl); pointer-events: none; font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif; color: var(--ge-ink); -webkit-font-smoothing: antialiased; z-index: 5; }
 #arena .hex { font-variant-numeric: tabular-nums; }
 #arena [hidden] { display: none !important; }
 #hud .hint { display: none; } /* story onboarding prompt: not used in the arena */
-#arena button { font: inherit; cursor: pointer; pointer-events: auto; }
+#arena button { font: inherit; cursor: pointer; pointer-events: auto; -webkit-tap-highlight-color: transparent; }
 #arena button:focus-visible, #arena summary:focus-visible, #arena input:focus-visible { outline: 2px solid var(--ge-accent); outline-offset: 2px; }
-/* ── Lobby: top bar · three columns (each scrolls on its own) · action bar that never scrolls away ── */
-#arena .lobby { position: absolute; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--ge-s4); pointer-events: auto;
-  padding: calc(var(--ge-s4) + var(--ge-st)) calc(max(16px, 3vw) + var(--ge-sr)) calc(var(--ge-s4) + var(--ge-sb)) calc(max(16px, 3vw) + var(--ge-sl));
-  background: linear-gradient(180deg, rgba(12,13,15,.74), rgba(12,13,15,.4) 30%, rgba(12,13,15,.4) 70%, rgba(12,13,15,.84)); }
-#arena .top { display: flex; align-items: center; justify-content: space-between; gap: var(--ge-s3); min-width: 0; }
-#arena .brand { font-size: var(--ge-fs-xs); font-weight: 800; letter-spacing: .3em; color: var(--ge-accent); white-space: nowrap; }
-#arena .title { font-size: clamp(24px, 3vw, 36px); font-weight: 900; letter-spacing: .06em; line-height: 1.05; white-space: nowrap; }
-#arena .title small { display: block; font-size: var(--ge-fs-xs); font-weight: 700; letter-spacing: .24em; color: var(--ge-muted); margin-top: var(--ge-s1); }
-#arena .tools { display: flex; gap: var(--ge-s2); align-items: center; flex-shrink: 0; }
+#arena .glass { background: var(--ge-glass); border: 1px solid var(--ge-glass-line); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+/* ── Shared controls ── */
 #arena .chip { display: inline-flex; align-items: center; gap: 6px; font-size: var(--ge-fs-sm); font-weight: 700; padding: 6px 12px; border-radius: 999px; background: rgba(255,255,255,.08); letter-spacing: .04em; white-space: nowrap; }
-#arena .chip b { color: #8be07a; }
-#arena .net { font-weight: 800; } #arena .net.ok { color: var(--ge-ok); } #arena .net.bad { color: var(--ge-bad); } #arena .net.wait { color: var(--ge-warn); } #arena .net small { font-weight: 400; color: var(--ge-muted); }
-#arena .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.1fr); gap: var(--ge-s4); min-height: 0; }
-#arena .col { display: flex; flex-direction: column; min-height: 0; background: var(--ge-panel); border: 1px solid var(--ge-line); border-radius: var(--ge-r3); padding: var(--ge-s3) var(--ge-s3) 0; backdrop-filter: blur(8px); }
-#arena .col > .list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: var(--ge-s3); scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.2) transparent; }
-#arena .h { display: flex; align-items: center; gap: var(--ge-s2); font-size: var(--ge-fs-sm); font-weight: 800; letter-spacing: .14em; color: var(--ge-muted); margin: 2px 2px var(--ge-s3); }
-#arena .h .step { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--ge-accent); color: var(--ge-accent-ink); font-size: 12px; letter-spacing: 0; }
-#arena .h .sub { font-weight: 600; letter-spacing: .04em; color: var(--ge-dim); }
-#arena .city { display: grid; grid-template-columns: 40px 1fr; gap: 10px; align-items: center; width: 100%; min-height: var(--ge-tap); text-align: left; border: 1px solid var(--ge-line); background: var(--ge-card); color: inherit; border-radius: var(--ge-r2); padding: 10px; margin-bottom: var(--ge-s2); }
-#arena .city[aria-pressed="true"], #arena .veh[aria-pressed="true"] { border-color: var(--ge-accent); background: rgba(255,179,71,.14); box-shadow: 0 0 0 1px var(--ge-accent) inset; }
-#arena .city:not(:disabled):hover, #arena .veh:hover { background: rgba(255,255,255,.09); }
-#arena .city:disabled { opacity: .5; cursor: default; }
-#arena .city .lv { font-size: 22px; font-weight: 900; color: var(--ge-accent); text-align: center; line-height: 1.1; }
-#arena .city .lv small { display: block; font-size: 9px; letter-spacing: .04em; color: var(--ge-muted); }
-#arena .city .nm { font-size: var(--ge-fs-lg); font-weight: 800; }
-#arena .city .nm span { font-size: var(--ge-fs-xs); color: var(--ge-dim); margin-left: 6px; letter-spacing: .08em; }
-#arena .city .tg { font-size: var(--ge-fs-sm); color: var(--ge-muted); margin-top: 2px; }
-#arena .room { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ge-s2); padding: var(--ge-s3); margin-bottom: var(--ge-s3); border-radius: var(--ge-r2); background: rgba(255,255,255,.06); border: 1px solid var(--ge-line); font-size: var(--ge-fs-sm); line-height: 1.5; color: var(--ge-muted); }
-#arena .room .rh { display: flex; align-items: center; justify-content: space-between; gap: var(--ge-s2); flex-wrap: wrap; overflow-wrap: anywhere; }
-#arena .room .code-row { display: flex; align-items: baseline; gap: var(--ge-s2); color: var(--ge-muted); }
-#arena .room .code { font-size: 20px; font-weight: 900; letter-spacing: .18em; color: var(--ge-ink); font-variant-numeric: tabular-nums; }
-#arena .room .btn { display: block; width: 100%; white-space: normal; text-align: center; line-height: 1.4; }
-#arena .room .btn .apps { font-weight: 600; opacity: .85; }
-#arena .room .gift { font-size: var(--ge-fs-xs); color: var(--ge-dim); }
-#arena .nick { display: flex; gap: var(--ge-s2); align-items: center; font-size: var(--ge-fs-sm); font-weight: 700; color: var(--ge-muted); margin-bottom: var(--ge-s2); }
-#arena .nick input { flex: 1; min-width: 0; min-height: 40px; box-sizing: border-box; font: inherit; font-size: var(--ge-fs-md); color: var(--ge-ink); padding: 7px 10px; border-radius: var(--ge-r1); border: 1px solid rgba(255,255,255,.18); background: rgba(0,0,0,.3); }
-#arena .slot { display: grid; grid-template-columns: 12px 1fr auto; gap: 10px; align-items: center; padding: 8px 12px; border-radius: var(--ge-r2); background: var(--ge-card); margin-bottom: var(--ge-s2); min-height: var(--ge-tap); box-sizing: border-box; }
-#arena .slot i { width: 12px; height: 12px; border-radius: 3px; }
-#arena .slot .n { font-weight: 800; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#arena .slot .n em { font-style: normal; font-size: 10px; font-weight: 800; letter-spacing: .12em; color: var(--ge-accent-ink); background: var(--ge-accent); border-radius: 3px; padding: 1px 5px; margin-left: 6px; }
-#arena .slot .v { font-size: var(--ge-fs-xs); color: var(--ge-muted); }
-#arena .slot .st { font-size: 13px; font-weight: 800; letter-spacing: .04em; padding: 4px 10px; border-radius: 999px; white-space: nowrap; }
+#arena .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--ge-tap); box-sizing: border-box; border: 1px solid transparent; border-radius: var(--ge-r2); padding: 10px 16px; font-weight: 800; letter-spacing: .04em; background: rgba(255,255,255,.1); color: var(--ge-ink); white-space: nowrap; transition: transform .08s ease-out, background-color .15s; }
+#arena .btn:hover:not(:disabled) { background: rgba(255,255,255,.16); }
+#arena .btn.primary { background: var(--ge-accent); color: var(--ge-accent-ink); }
+#arena .btn.primary:hover:not(:disabled) { background: #ffc46e; }
+#arena .btn.outline { background: rgba(255,179,71,.12); color: var(--ge-accent); border-color: var(--ge-accent); }
+#arena .btn.icon { min-width: var(--ge-tap); padding-inline: 12px; }
+#arena .btn:disabled { opacity: .45; cursor: default; }
+#arena .btn:active:not(:disabled) { transform: translateY(1px) scale(.98); }
+#arena .btn.cta { min-height: 52px; padding: 6px 26px; font-size: 18px; letter-spacing: .06em; flex-direction: column; gap: 0; line-height: 1.15; box-shadow: 0 5px 0 #c9731c, 0 10px 24px rgba(255,160,60,.28); }
+#arena .btn.cta:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 2px 0 #c9731c, 0 6px 16px rgba(255,160,60,.25); }
+#arena .btn.cta small, #arena .btn.is-ready small { display: block; font-size: var(--ge-fs-xs); font-weight: 700; letter-spacing: .02em; opacity: .8; }
+#arena .btn.is-ready { background: #5fe08a; color: #0b2a12; font-weight: 900; flex-direction: column; gap: 0; line-height: 1.15; }
+#arena label.tog { display: inline-flex; align-items: center; gap: 8px; min-height: var(--ge-tap); padding: 0 12px; border-radius: 999px; font-size: var(--ge-fs-sm); font-weight: 700; color: var(--ge-ink); pointer-events: auto; cursor: pointer; white-space: nowrap; box-sizing: border-box; }
+#arena label.tog input { width: 18px; height: 18px; accent-color: var(--ge-accent); margin: 0; }
+#arena .coins { color: #ffd35a; font-weight: 800; }
+@keyframes ge-pop { 0% { opacity: 0; transform: scale(.6); } 70% { opacity: 1; transform: scale(1.08); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes ge-rise { 0% { opacity: 0; transform: translateY(10px); } 100% { opacity: 1; transform: none; } }
+@keyframes ge-open { 0% { transform: scale(1); } 40% { transform: scale(1.12); } 100% { transform: scale(1); } }
+
+/* ── Lobby (waiting room): top bar · one panel · action bar ── */
+#arena .lobby { position: absolute; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--ge-s3); pointer-events: auto;
+  padding: calc(var(--ge-s4) + var(--ge-st)) calc(max(16px, 3vw) + var(--ge-sr)) calc(var(--ge-s4) + var(--ge-sb)) calc(max(16px, 3vw) + var(--ge-sl));
+  background: linear-gradient(180deg, rgba(12,13,15,.7), rgba(12,13,15,.32) 30%, rgba(12,13,15,.32) 70%, rgba(12,13,15,.8)); }
+#arena .top { display: flex; align-items: center; justify-content: space-between; gap: var(--ge-s3); min-width: 0; }
+#arena .lead { display: flex; align-items: center; gap: var(--ge-s3); min-width: 0; }
+#arena .brand { font-size: var(--ge-fs-xs); font-weight: 800; letter-spacing: .3em; color: var(--ge-accent); white-space: nowrap; }
+#arena .title { font-size: clamp(22px, 2.6vw, 32px); font-weight: 900; letter-spacing: .06em; line-height: 1.05; white-space: nowrap; }
+#arena .tools { display: flex; gap: var(--ge-s2); align-items: center; flex-shrink: 0; }
+#arena .btn.back { padding-inline: 14px; border-radius: 999px; }
+#arena .hubcount { gap: 7px; color: var(--ge-ink); background: rgba(16,18,20,.62); box-shadow: 0 0 0 1px rgba(123,224,138,.32) inset; font-variant-numeric: tabular-nums; }
+#arena .hubcount i { width: 8px; height: 8px; border-radius: 50%; background: var(--ge-ok); flex-shrink: 0; }
+#arena .roomcard { justify-self: center; align-self: start; width: min(760px, 100%); max-height: 100%; min-height: 0; box-sizing: border-box; display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: var(--ge-s3); padding: 14px; border-radius: var(--ge-r3); background: rgba(14,16,20,.66); }
+#arena .rc-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ge-s3); min-width: 0; }
+#arena .rc-id { min-width: 0; display: grid; gap: 2px; }
+#arena .rc-id .code-row { display: flex; align-items: baseline; gap: var(--ge-s2); font-size: var(--ge-fs-sm); font-weight: 700; color: var(--ge-muted); white-space: nowrap; }
+#arena .rc-id .code { font-size: 22px; font-weight: 900; letter-spacing: .16em; color: var(--ge-ink); font-variant-numeric: tabular-nums; }
+#arena .rc-id .sub { font-size: var(--ge-fs-xs); font-weight: 700; color: var(--ge-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#arena .net { font-weight: 800; } #arena .net.ok { color: var(--ge-ok); } #arena .net.bad { color: var(--ge-bad); } #arena .net.wait { color: var(--ge-warn); }
+#arena .picks { display: flex; flex-wrap: wrap; gap: var(--ge-s2); align-items: center; min-width: 0; }
+#arena .pick { display: inline-flex; align-items: center; gap: 8px; min-height: var(--ge-tap); max-width: 100%; box-sizing: border-box; padding: 0 14px; border-radius: 999px; border: 1px solid var(--ge-glass-line); background: rgba(255,255,255,.06); color: var(--ge-ink); font-weight: 800; font-size: var(--ge-fs-md); white-space: nowrap; }
+#arena .pick > span { overflow: hidden; text-overflow: ellipsis; }
+#arena .pick small { font-size: var(--ge-fs-xs); font-weight: 700; color: var(--ge-dim); }
+#arena .pick .chg { font-size: var(--ge-fs-sm); font-weight: 800; color: var(--ge-accent); flex-shrink: 0; }
+#arena .pick i { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+#arena .pick:disabled { cursor: default; opacity: 1; }
+#arena .pick:not(:disabled):hover { background: rgba(255,255,255,.1); }
+#arena .slots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ge-s2); min-height: 0; overflow-y: auto; overscroll-behavior: contain; align-content: start; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.2) transparent; }
+#arena .slot { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 6px 10px; border-radius: var(--ge-r2); background: var(--ge-card); min-height: var(--ge-tap); box-sizing: border-box; }
+#arena .slot > i { width: 10px; height: 10px; border-radius: 50%; }
+#arena .slot .n { font-weight: 800; font-size: var(--ge-fs-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#arena .slot .n em { font-style: normal; font-size: 10px; font-weight: 800; letter-spacing: .1em; color: var(--ge-accent-ink); background: var(--ge-accent); border-radius: 3px; padding: 1px 5px; margin-left: 6px; }
+#arena .slot .v { font-size: var(--ge-fs-xs); color: var(--ge-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#arena .slot .st { font-size: var(--ge-fs-xs); font-weight: 800; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
+#arena .slot .st:empty { display: none; }
 #arena .slot .st.host { color: #ffd479; background: rgba(255,196,64,.14); }
 #arena .slot .st.ok { color: #0b2a12; background: #5fe08a; }
-#arena .slot .st.no { color: #ffd9c2; background: rgba(255,120,60,.22); border: 1px solid rgba(255,140,80,.55); }
-#arena .slot.ready { box-shadow: inset 0 0 0 2px rgba(95,224,138,.55); }
-#arena .slot.unready { box-shadow: inset 0 0 0 1px rgba(255,140,80,.35); }
-#arena .btn.is-ready { background: #5fe08a; color: #0b2a12; font-weight: 900; border-color: #5fe08a; }
-#arena .btn.is-ready small, #arena .btn.cta small { display: block; font-size: 11px; font-weight: 700; opacity: .8; }
-#arena .chip.wait-host { font-weight: 800; }
+#arena .slot .st.no { color: #ffd9c2; background: rgba(255,120,60,.22); }
 #arena .slot.empty { background: transparent; border: 1px dashed rgba(255,255,255,.14); }
 #arena .slot.empty .n { font-weight: 700; color: var(--ge-muted); }
-#arena .invite { font-size: var(--ge-fs-sm); line-height: 1.6; color: var(--ge-muted); margin-top: var(--ge-s2); }
-#arena .invite .btn { margin-top: var(--ge-s2); }
-#arena .veh { display: grid; gap: 4px; width: 100%; text-align: left; border: 1px solid var(--ge-line); background: var(--ge-card); color: inherit; border-radius: var(--ge-r2); padding: 10px 12px; margin-bottom: var(--ge-s2); }
-#arena .veh .nm { font-weight: 800; font-size: 15px; display: flex; align-items: center; gap: 8px; }
-#arena .veh .nm i { width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0; }
-#arena .veh .nm span { color: var(--ge-dim); font-size: var(--ge-fs-xs); font-weight: 700; }
-#arena .veh .bl { font-size: var(--ge-fs-sm); color: var(--ge-muted); }
-#arena .bars { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: 4px 8px; font-size: 10.5px; letter-spacing: .06em; color: var(--ge-muted); margin-top: 4px; align-items: center; }
-#arena .veh:not([aria-pressed="true"]) .bars { display: none; }
-#arena .bars b { display: block; height: 4px; border-radius: 2px; background: rgba(255,255,255,.14); }
-#arena .bars b i { display: block; height: 100%; border-radius: 2px; background: var(--ge-accent); }
-/* Action bar: condensed rules on the left, the one thing to press on the right. */
-#arena .foot { position: relative; display: flex; align-items: center; justify-content: space-between; gap: var(--ge-s3) var(--ge-s4); min-width: 0; }
+#arena .foot { position: relative; display: flex; align-items: center; justify-content: space-between; gap: var(--ge-s3); min-width: 0; }
 #arena .rules { min-width: 0; flex: 1 1 auto; font-size: var(--ge-fs-sm); color: var(--ge-muted); }
-#arena .rules summary { display: flex; align-items: center; gap: var(--ge-s2); flex-wrap: wrap; list-style: none; cursor: pointer; pointer-events: auto; min-height: var(--ge-tap); border-radius: var(--ge-r2); }
+#arena .rules summary { display: flex; align-items: center; gap: var(--ge-s2); flex-wrap: wrap; list-style: none; cursor: pointer; pointer-events: auto; min-height: var(--ge-tap); }
 #arena .rules summary::-webkit-details-marker { display: none; }
-#arena .rules .rk { font-weight: 800; color: var(--ge-ink); padding: 6px 10px; border-radius: 999px; background: rgba(255,255,255,.1); white-space: nowrap; }
+#arena .rules .rk { font-weight: 800; color: var(--ge-ink); padding: 6px 12px; border-radius: 999px; background: rgba(255,255,255,.1); white-space: nowrap; }
 #arena .rules .rc { white-space: nowrap; padding: 6px 10px; border-radius: 999px; background: rgba(16,18,20,.55); border: 1px solid var(--ge-line); }
 #arena .rules .rc b { color: var(--ge-accent); }
-#arena .rules .more { color: var(--ge-accent); font-weight: 700; white-space: nowrap; }
-#arena .rules[open] .more::after { content: ' ▾'; } #arena .rules:not([open]) .more::after { content: ' ▸'; }
 #arena .rules .full { position: absolute; left: 0; bottom: calc(100% + var(--ge-s2)); z-index: 2; width: min(62ch, 100%); box-sizing: border-box; padding: var(--ge-s3) var(--ge-s4); border-radius: var(--ge-r2); background: rgba(20,21,23,.96); border: 1px solid var(--ge-line); box-shadow: 0 16px 40px rgba(0,0,0,.45); color: var(--ge-ink); line-height: 1.7; max-height: 50vh; overflow-y: auto; }
 #arena .actions { display: flex; gap: var(--ge-s2); align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 #arena .foot .actions { flex: 0 0 auto; flex-wrap: nowrap; }
-#arena .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--ge-tap); box-sizing: border-box; border: 0; border-radius: var(--ge-r2); padding: 10px 16px; font-weight: 800; letter-spacing: .06em; background: rgba(255,255,255,.12); color: var(--ge-ink); white-space: nowrap; }
-#arena .btn:hover:not(:disabled) { background: rgba(255,255,255,.18); }
-#arena .btn.primary { background: var(--ge-accent); color: var(--ge-accent-ink); }
-#arena .btn.primary:hover:not(:disabled) { background: #ffc46e; }
-#arena .btn.outline { background: rgba(255,179,71,.12); color: var(--ge-accent); box-shadow: 0 0 0 1px var(--ge-accent) inset; }
-#arena .btn.icon { min-width: var(--ge-tap); padding-inline: 12px; }
-#arena .btn:disabled { opacity: .45; cursor: default; }
-#arena .btn:active:not(:disabled) { transform: translateY(1px); }
-#arena .btn.cta { min-height: 56px; padding: 8px 26px; font-size: 18px; letter-spacing: .08em; flex-direction: column; gap: 0; line-height: 1.15; box-shadow: 0 8px 24px rgba(255,160,60,.35); }
-#arena .btn.cta small { font-size: var(--ge-fs-xs); font-weight: 700; letter-spacing: .04em; opacity: .8; }
-#arena .btn.cta:not(:disabled) { animation: ge-cta 2.4s ease-in-out infinite; }
-@keyframes ge-cta { 0%, 100% { box-shadow: 0 8px 24px rgba(255,160,60,.3), 0 0 0 0 rgba(255,179,71,.5); } 50% { box-shadow: 0 8px 24px rgba(255,160,60,.3), 0 0 0 6px rgba(255,179,71,0); } }
-@media (prefers-reduced-motion: reduce) { #arena .btn.cta { animation: none !important; } }
-#arena label.tog { display: flex; align-items: center; gap: 8px; min-height: var(--ge-tap); padding: 0 10px; border-radius: var(--ge-r2); font-size: var(--ge-fs-sm); font-weight: 700; color: var(--ge-ink); pointer-events: auto; cursor: pointer; white-space: nowrap; }
-#arena label.tog input { width: 18px; height: 18px; accent-color: var(--ge-accent); margin: 0; }
-#arena .coins { color: #ffd35a; font-weight: 800; }
-/* ── In round: timer top-centre, leaderboard top-right, feed under it, map bottom-right. The centre stays clear. ── */
-#arena .timer { position: absolute; top: calc(14px + var(--ge-st)); left: 50%; transform: translateX(-50%); text-align: center; padding: 4px 14px 5px; border-radius: var(--ge-r2); background: rgba(16,18,20,.42); backdrop-filter: blur(4px); text-shadow: 0 1px 4px rgba(0,0,0,.5); }
-#arena .timer b { display: block; font-size: 28px; font-weight: 900; letter-spacing: .06em; line-height: 1.1; }
-#arena .timer span { font-size: var(--ge-fs-xs); font-weight: 800; letter-spacing: .16em; color: var(--ge-muted); white-space: nowrap; }
-#arena .timer .lock { display: table; margin: 2px auto 0; font-style: normal; font-size: var(--ge-fs-xs); font-weight: 800; letter-spacing: .06em; color: var(--ge-muted); white-space: nowrap; }
-#arena .timer .lock.open { color: var(--ge-accent-ink); background: var(--ge-accent); border-radius: 999px; padding: 1px 8px; animation: ge-open .6s ease-out 3; }
-@keyframes ge-open { 0% { transform: scale(1); } 40% { transform: scale(1.15); } 100% { transform: scale(1); } }
-@media (prefers-reduced-motion: reduce) { #arena .timer .lock.open { animation: none; } }
-#arena .board { position: absolute; top: calc(14px + var(--ge-st)); right: calc(16px + var(--ge-sr)); width: 230px; padding: 8px 12px; border-radius: var(--ge-r2); background: rgba(16,18,20,.5); backdrop-filter: blur(6px); }
-#arena .row { display: grid; grid-template-columns: 14px 10px 1fr auto auto; gap: 7px; align-items: center; padding: 3px 0; font-size: 13px; }
-#arena .row .rk { font-weight: 900; color: var(--ge-muted); }
-#arena .row i { width: 10px; height: 10px; border-radius: 3px; }
+/* Change-city / change-vehicle sheet (in place: leaving the room to change would drop it). */
+#arena .sheet { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; padding: calc(12px + var(--ge-st)) calc(16px + var(--ge-sr)) calc(12px + var(--ge-sb)) calc(16px + var(--ge-sl)); background: rgba(8,9,10,.62); }
+#arena .sheet .card { width: min(680px, 100%); max-height: 100%; min-height: 0; box-sizing: border-box; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: var(--ge-s3); padding: 14px; border-radius: var(--ge-r3); background: rgba(20,21,23,.96); border: 1px solid var(--ge-glass-line); box-shadow: 0 30px 80px rgba(0,0,0,.5); animation: ge-rise .18s ease-out; }
+#arena .sheet .hd { display: flex; align-items: center; justify-content: space-between; gap: var(--ge-s3); }
+#arena .sheet h3 { margin: 0; font-size: 18px; font-weight: 900; letter-spacing: .06em; }
+#arena .sheet .list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ge-s2); min-height: 0; overflow-y: auto; overscroll-behavior: contain; align-content: start; }
+#arena .city, #arena .veh { display: grid; gap: 2px; width: 100%; min-height: var(--ge-tap); text-align: left; border: 1px solid var(--ge-line); background: var(--ge-card); color: inherit; border-radius: var(--ge-r2); padding: 8px 12px; box-sizing: border-box; }
+#arena .city[aria-pressed="true"], #arena .veh[aria-pressed="true"] { border-color: var(--ge-accent); background: rgba(255,179,71,.14); box-shadow: 0 0 0 1px var(--ge-accent) inset; }
+#arena .city:disabled { opacity: .5; cursor: default; }
+#arena .city .nm, #arena .veh .nm { font-size: 15px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+#arena .city .nm b { color: var(--ge-accent); font-weight: 900; min-width: 1.2em; }
+#arena .veh .nm i { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+#arena .city .tg, #arena .veh .bl { font-size: var(--ge-fs-xs); color: var(--ge-muted); line-height: 1.4; }
+
+/* ── In round ── */
+#arena .menu { position: absolute; left: calc(12px + var(--ge-sl)); top: calc(15px + var(--ge-st)); width: var(--ge-tap); height: var(--ge-tap); border-radius: 50%; color: var(--ge-ink); font-size: 15px; font-weight: 900; letter-spacing: .1em; display: grid; place-items: center; padding: 0; }
+#arena .topc { position: absolute; left: 50%; top: calc(12px + var(--ge-st)); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; width: max-content; max-width: 46vw; }
+#arena .timer { padding: 2px 16px 3px; border-radius: 999px; text-shadow: 0 1px 4px rgba(0,0,0,.5); transition: background-color .3s, box-shadow .3s; }
+#arena .timer b { display: block; min-width: 4.2ch; text-align: center; font-size: 30px; font-weight: 900; line-height: 1.15; letter-spacing: .02em; font-variant-numeric: tabular-nums; }
+#arena .timer.low b { color: #ffb0a0; }
+#arena .timer.hunt { background: rgba(90,0,20,.66); border-color: rgba(255,45,85,.6); box-shadow: 0 0 18px rgba(255,45,85,.35); }
+#arena .warm button { display: inline-flex; align-items: center; gap: 6px; min-height: var(--ge-tap); padding: 0 16px; border-radius: 999px; background: rgba(40,28,10,.8); border: 1px solid var(--ge-accent); color: var(--ge-ink); font-size: 13px; font-weight: 800; white-space: nowrap; }
+#arena .warm button b { color: var(--ge-accent); }
+#arena .lm { display: inline-block; padding: 3px 12px; border-radius: 999px; font-size: var(--ge-fs-sm); font-weight: 800; color: var(--ge-ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
+#arena .lm.open { background: var(--ge-accent); color: var(--ge-accent-ink); border-color: transparent; animation: ge-open .6s ease-out 3; }
+#arena .lm.hunt { background: rgba(90,0,20,.66); border-color: rgba(255,45,85,.5); }
+#arena .ticker { max-width: 46vw; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; text-align: center; font-size: 15px; line-height: 1.3; font-weight: 900; letter-spacing: .02em; text-shadow: 0 1px 2px rgba(0,0,0,.9), 0 2px 10px rgba(0,0,0,.6); opacity: 0; }
+#arena .ticker.kill { color: #ffc2b8; } #arena .ticker.bonus, #arena .ticker.combo { color: #ffd35a; } #arena .ticker.bad { color: #ffb3c6; } #arena .ticker.up { color: #a8f0b2; }
+#arena .board { position: absolute; right: calc(16px + var(--ge-sr)); top: calc(12px + var(--ge-st)); width: 214px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+#arena .board .rank { display: inline-flex; align-items: baseline; gap: 5px; padding: 3px 16px 4px; border-radius: 999px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#arena .board .rank b { font-size: 26px; font-weight: 900; line-height: 1.1; }
+#arena .board .rank span { font-size: 14px; font-weight: 800; color: var(--ge-dim); }
+#arena .board .rank.first b { color: var(--ge-accent); }
+#arena .board .top3 { width: 100%; box-sizing: border-box; padding: 4px 10px; border-radius: var(--ge-r2); background: rgba(14,16,20,.4); }
+#arena .row { display: grid; grid-template-columns: 12px 8px minmax(0, 1fr) 8.2ch; gap: 6px; align-items: center; font-size: 12.5px; line-height: 19px; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+#arena .row .rk { font-weight: 900; color: var(--ge-dim); text-align: right; font-variant-numeric: tabular-nums; }
+#arena .row i { width: 8px; height: 8px; border-radius: 50%; }
 #arena .row .nm { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#arena .row .hp { font-size: 10px; letter-spacing: -.02em; color: #ff8f8f; }
-#arena .row .ms { font-weight: 800; text-align: right; min-width: 52px; }
-#arena .row .lv2 { grid-column: 3 / 6; font-size: 10.5px; color: var(--ge-muted); letter-spacing: .06em; margin-top: -2px; }
-#arena .row:not(.me) .lv2 { display: none; }
-#arena .row.me .nm { color: var(--ge-accent); }
+#arena .row .ms { font-weight: 800; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#arena .row .ms small { font-size: .78em; font-weight: 700; color: var(--ge-dim); margin-left: 2px; }
+#arena .row.me .nm, #arena .row.me .ms, #arena .row.me .rk { color: var(--ge-accent); }
 #arena .row.out { opacity: .45; }
-#arena .feed { position: absolute; right: calc(16px + var(--ge-sr)); top: calc(168px + var(--ge-st)); width: 280px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
-#arena .feed div { font-size: var(--ge-fs-sm); font-weight: 700; padding: 5px 10px; border-radius: var(--ge-r1); background: rgba(16,18,20,.6); animation: feed 5s forwards; }
-#arena .feed .kill { border-left: 3px solid #ff6b5a; } #arena .feed .bonus { border-left: 3px solid #ffd35a; } #arena .feed .bad { border-left: 3px solid #ff6b8a; }
-@keyframes feed { 0% { opacity: 0; transform: translateX(10px); } 6% { opacity: 1; transform: none; } 85% { opacity: 1; } 100% { opacity: 0; } }
-#arena .warm { position: absolute; top: calc(84px + var(--ge-st)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 14px; border-radius: var(--ge-r2); background: rgba(40,28,10,.85); border: 1px solid var(--ge-accent); font-size: 13px; font-weight: 800; letter-spacing: .03em; white-space: nowrap; pointer-events: auto; z-index: 3; }
-#arena .warm .btn { min-height: 36px; padding: 6px 12px; font-size: 12px; }
-#arena .warm .ws { display: none; }
-#arena .center { position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%); text-align: center; text-shadow: 0 3px 14px rgba(0,0,0,.6); }
-#arena .center b { display: block; font-size: 96px; font-weight: 900; line-height: 1; }
-#arena .center span { font-size: 15px; font-weight: 800; letter-spacing: .24em; }
-/* Combo / catch-up / power-up lines: centred just above the emote bar (clear of the mass panel, minimap and timer). */
-#arena .combo { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(16px + var(--ge-tap) + 8px + var(--ge-sb)); font-size: 22px; font-weight: 900; line-height: 1.15; color: #ffd35a; text-align: center; white-space: nowrap; text-shadow: 0 2px 8px rgba(0,0,0,.5); }
-#arena .map { position: absolute; right: calc(16px + var(--ge-sr)); bottom: calc(64px + var(--ge-sb)); width: 184px; height: 184px; border-radius: var(--ge-r3); background: rgba(16,18,20,.55); backdrop-filter: blur(6px); }
-#arena .tag.edge { background: rgba(16,18,20,.75); }
-#arena .tag.hunter { background: rgba(120,0,24,.82); color: #fff; border: 1px solid #ff2d55; font-size: var(--ge-fs-sm); letter-spacing: .04em; }
-#arena .timer.hunt { background: rgba(90,0,20,.62); box-shadow: 0 0 18px rgba(255,45,85,.35); }
-#arena .combo small { font-size: 12px; color: #8be07a; letter-spacing: .08em; }
-#arena .combo small.pw { color: #9fd8ff; }
-#arena .tag .say { display: block; font-size: 26px; line-height: 1.1; text-align: center; margin: -34px 0 4px; filter: drop-shadow(0 2px 4px rgba(0,0,0,.5)); }
+#arena .row.gap { margin-top: 2px; padding-top: 2px; border-top: 1px dashed rgba(255,255,255,.16); }
+#arena .map { position: absolute; right: calc(16px + var(--ge-sr)); top: calc(156px + var(--ge-st)); width: 150px; height: 150px; border-radius: var(--ge-r3); }
+#arena .pw { position: absolute; left: calc(66px + var(--ge-sl)); top: calc(76px + var(--ge-st)); display: flex; gap: 6px; }
+#arena .pw span { padding: 2px 9px; border-radius: 999px; font-size: var(--ge-fs-xs); font-weight: 800; color: #9fd8ff; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#arena .center { position: absolute; top: 42%; left: 50%; transform: translate(-50%, -50%); text-align: center; text-shadow: 0 3px 14px rgba(0,0,0,.6); }
+#arena .center b { display: block; font-size: 96px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+#arena .center > span { font-size: 15px; font-weight: 800; letter-spacing: .24em; }
+#arena .center .msg { display: inline-block; padding: 8px 18px; border-radius: 999px; font-size: var(--ge-fs-md); font-weight: 800; letter-spacing: .03em; white-space: nowrap; text-shadow: none; }
+#arena .center .msg.bad { background: rgba(90,0,20,.66); border-color: rgba(255,45,85,.5); }
+#arena .revive { position: absolute; top: calc(42% + 72px); left: 50%; transform: translateX(-50%); white-space: nowrap; border-radius: 999px; }
+/* Name tags: on screen over the machine; off screen only the 2 nearest rivals, as coloured pills on the side edges. */
+#arena .tag { position: absolute; transform: translate(-50%, -100%); font-size: var(--ge-fs-xs); font-weight: 800; letter-spacing: .03em; padding: 2px 8px; border-radius: 999px; background: rgba(14,16,20,.6); white-space: nowrap; font-variant-numeric: tabular-nums; }
 #arena .tag.me { background: none; border: 0 !important; }
-#arena .emotes { position: absolute; left: 50%; bottom: calc(16px + var(--ge-sb)); transform: translateX(-50%); display: flex; gap: 6px; pointer-events: auto; }
-#arena .emotes button { border: 0; border-radius: var(--ge-r2); background: rgba(16,18,20,.5); font-size: 20px; width: var(--ge-tap); height: var(--ge-tap); }
-#arena .emotes button:hover { background: rgba(16,18,20,.75); }
-#arena .res .awards { margin-top: 12px; display: grid; gap: 4px; font-size: 13px; text-align: center; }
-#arena .res .awards b { color: var(--ge-accent); }
-#arena .tag { position: absolute; transform: translate(-50%, -100%); font-size: var(--ge-fs-xs); font-weight: 800; letter-spacing: .06em; padding: 2px 7px; border-radius: 6px; background: rgba(16,18,20,.6); white-space: nowrap; }
-#arena .res { position: absolute; inset: 0; display: grid; place-items: center; padding: calc(16px + var(--ge-st)) calc(16px + var(--ge-sr)) calc(16px + var(--ge-sb)) calc(16px + var(--ge-sl)); background: rgba(12,13,15,.55); pointer-events: auto; }
-#arena .res .card { width: min(560px, 100%); box-sizing: border-box; max-height: 100%; overflow-y: auto; padding: 26px; border-radius: var(--ge-r3); background: rgba(20,21,23,.94); box-shadow: 0 30px 80px rgba(0,0,0,.5); }
-#arena .res h2 { margin: 0; font-size: 34px; font-weight: 900; letter-spacing: .08em; text-align: center; }
-#arena .res .who { text-align: center; font-size: 15px; font-weight: 800; color: var(--ge-accent); margin-top: 6px; letter-spacing: .1em; }
-#arena .res table { width: 100%; border-collapse: collapse; margin-top: 18px; font-size: 13px; }
-#arena .res td, #arena .res th { padding: 8px 6px; text-align: right; }
-#arena .res th { font-size: 10.5px; letter-spacing: .14em; color: var(--ge-muted); font-weight: 800; }
-#arena .res td:nth-child(2), #arena .res th:nth-child(2) { text-align: left; }
-#arena .res tr.me td { color: var(--ge-accent); font-weight: 800; }
-#arena .res tbody tr + tr td { border-top: 1px solid var(--ge-line); }
-#arena .res .earn { text-align: center; margin-top: 14px; font-size: 13px; }
-#arena .res .actions { justify-content: center; margin-top: 16px; }
-#arena .notice { position: absolute; bottom: 10%; left: 50%; transform: translateX(-50%); z-index: 4; padding: 10px 16px; border-radius: var(--ge-r2); background: rgba(40,16,30,.92); border: 1px solid #ff7eb6; font-size: 14px; font-weight: 800; letter-spacing: .04em; white-space: nowrap; animation: feed 4.2s forwards; }
-#arena .revive { position: absolute; top: calc(40% + 80px); left: 50%; transform: translateX(-50%); white-space: nowrap; }
-#arena .res .earn .btn { margin-left: 10px; padding: 8px 12px; font-size: 12px; }
-/* Site-wide live count (hub directory): lobby top bar and a small HUD corner chip. Hidden unless the number is real. */
-#arena .lead { display: flex; align-items: center; gap: var(--ge-s3); min-width: 0; }
-#arena .btn.back { padding-inline: 12px; white-space: nowrap; }
-#arena .btn.back .bs { display: none; }
-#arena .hubcount { gap: 7px; color: var(--ge-ink); background: rgba(16,18,20,.62); box-shadow: 0 0 0 1px rgba(123,224,138,.32) inset; font-variant-numeric: tabular-nums; }
-#arena .hubcount i { width: 8px; height: 8px; border-radius: 50%; background: var(--ge-ok); flex-shrink: 0; }
-#arena .hubmini { position: absolute; left: calc(16px + var(--ge-sl)); top: calc(14px + var(--ge-st)); display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; background: rgba(16,18,20,.42); font-size: var(--ge-fs-xs); font-weight: 700; letter-spacing: .03em; color: var(--ge-muted); pointer-events: none; font-variant-numeric: tabular-nums; }
-#arena .hubmini i { width: 6px; height: 6px; border-radius: 50%; background: var(--ge-ok); }
-#arena .pubtog { min-height: 40px; padding: 0 2px; white-space: normal; line-height: 1.3; }
-#arena .pubtog small { display: block; font-weight: 600; color: var(--ge-dim); font-size: var(--ge-fs-xs); }
-#arena .pubstate { font-weight: 700; color: var(--ge-ink); }
+#arena .tag .say { display: block; font-size: 26px; line-height: 1.1; text-align: center; margin: -34px 0 4px; filter: drop-shadow(0 2px 4px rgba(0,0,0,.5)); }
+#arena .tag.edge { transform: translateY(-50%); padding: 3px 11px; font-size: var(--ge-fs-sm); color: #16181a; border: 0 !important; box-shadow: 0 2px 10px rgba(0,0,0,.35); }
+#arena .tag.edge.l { left: calc(10px + var(--ge-sl)) !important; right: auto; }
+#arena .tag.edge.r { left: auto !important; right: calc(10px + var(--ge-sr)); }
+#arena .tag.hunter { background: rgba(120,0,24,.85); color: #fff; border: 1px solid #ff2d55 !important; font-size: var(--ge-fs-sm); }
+#arena .tag.hunter.edge { color: #fff; }
+/* Emotes: one 😀 button left of DASH; it opens a fan of the 6 emotes + camera. 📯 comes out on its own in the Halloween hunt (honking wakes Egg Valley). */
+#arena .emotes { position: absolute; right: calc(20px + var(--ge-sr)); bottom: calc(20px + var(--ge-sb)); width: 52px; height: 52px; }
+#arena .emotes .emo { position: absolute; inset: 0; width: 52px; height: 52px; padding: 0; border-radius: 50%; font-size: 25px; line-height: 1; display: grid; place-items: center; transition: transform .1s ease-out, background-color .15s; }
+#arena .emotes .emo[aria-expanded="true"] { background: rgba(255,179,71,.24); border-color: var(--ge-accent); }
+#arena .emotes .emo:active { transform: scale(.92); }
+#arena .emotes .fan { position: absolute; right: -8px; bottom: calc(100% + 10px); display: grid; grid-template-columns: repeat(4, 44px); gap: 6px; padding: 8px; border-radius: var(--ge-r3); background: rgba(14,16,20,.78); }
+#arena .emotes .fan button { width: 44px; height: 44px; padding: 0; border: 0; border-radius: var(--ge-r2); background: rgba(255,255,255,.08); font-size: 22px; line-height: 1; animation: ge-pop .24s cubic-bezier(.3,1.5,.5,1) both; animation-delay: calc(var(--i) * 18ms); }
+#arena .emotes .fan button:hover { background: rgba(255,255,255,.16); }
+#arena .emotes .horn { position: absolute; right: 0; bottom: calc(100% + 10px); width: 52px; height: 52px; padding: 0; border-radius: 50%; border: 1px solid #ff2d55; background: rgba(90,0,20,.72); font-size: 24px; line-height: 1; animation: ge-pop .3s cubic-bezier(.3,1.5,.5,1) both; }
+@media (pointer: coarse) { #arena .emotes { right: calc(132px + var(--ge-sr)); bottom: calc(42px + var(--ge-sb)); } }
+body:has(.ge-dash) #arena .emotes { right: calc(132px + var(--ge-sr)); bottom: calc(42px + var(--ge-sb)); }
+@media (prefers-reduced-motion: reduce) { #arena .emotes .fan button, #arena .emotes .horn, #arena .lm.open, #arena .res .card > * { animation: none !important; } }
+#arena .notice { position: absolute; bottom: 12%; left: 50%; transform: translateX(-50%); z-index: 4; padding: 9px 16px; border-radius: 999px; background: rgba(40,16,30,.92); border: 1px solid #ff7eb6; font-size: var(--ge-fs-md); font-weight: 800; letter-spacing: .03em; white-space: nowrap; animation: ge-notice 4.2s forwards; }
+@keyframes ge-notice { 0% { opacity: 0; transform: translate(-50%, 8px); } 6% { opacity: 1; transform: translate(-50%, 0); } 85% { opacity: 1; } 100% { opacity: 0; } }
+
+/* ── Results: big rank · three tiles · Play again ── */
+#arena .res { position: absolute; inset: 0; display: grid; place-items: center; padding: calc(16px + var(--ge-st)) calc(16px + var(--ge-sr)) calc(16px + var(--ge-sb)) calc(16px + var(--ge-sl)); background: rgba(10,11,13,.5); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); pointer-events: auto; }
+#arena .res .card { display: grid; justify-items: center; gap: 18px; width: min(760px, 100%); max-height: 100%; overflow-y: auto; }
+#arena .res .hero { display: flex; align-items: center; justify-content: center; gap: 36px; flex-wrap: wrap; animation: ge-rise .3s ease-out both; }
+#arena .res .rankbig { display: grid; justify-items: center; min-width: 150px; }
+#arena .res .rankbig b { font-size: 112px; font-weight: 900; line-height: .92; color: var(--ge-accent); font-variant-numeric: tabular-nums; text-shadow: 0 6px 30px rgba(255,160,60,.35); animation: ge-pop .45s cubic-bezier(.3,1.5,.5,1) both; }
+#arena .res .rankbig span { margin-top: 6px; font-size: 18px; font-weight: 800; letter-spacing: .24em; color: var(--ge-muted); white-space: nowrap; }
+#arena .res .tiles { display: grid; grid-template-columns: repeat(3, 130px); gap: 10px; }
+#arena .res .tile { display: grid; gap: 4px; justify-items: center; padding: 14px 8px; border-radius: var(--ge-r3); animation: ge-rise .3s ease-out both; animation-delay: calc(120ms + var(--i) * 70ms); }
+#arena .res .tile b { font-size: 26px; font-weight: 900; line-height: 1.1; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#arena .res .tile b.coins { color: #ffd35a; }
+#arena .res .tile span { font-size: var(--ge-fs-sm); font-weight: 700; color: var(--ge-muted); white-space: nowrap; }
+#arena .res .line { font-size: var(--ge-fs-sm); font-weight: 700; color: var(--ge-muted); text-align: center; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#arena .res .line b { color: var(--ge-ink); }
+#arena .res .acts { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; animation: ge-rise .3s ease-out .3s both; }
+#arena .res .acts .btn { min-height: 54px; min-width: 128px; font-size: 17px; border-radius: var(--ge-r3); }
+#arena .res .acts .btn.primary { min-width: 240px; font-size: 19px; box-shadow: 0 5px 0 #c9731c, 0 10px 24px rgba(255,160,60,.28); }
+#arena .res .acts .btn.primary:active { transform: translateY(3px); box-shadow: 0 2px 0 #c9731c; }
+#arena .res .acts .chip { min-height: 54px; box-sizing: border-box; padding: 0 20px; }
+
 /* ?clip=1 — clean frame for marketing captures: mass HUD, banners and name tags only. */
-body.ge-clip #arena .hubmini, body.ge-clip #arena .board, body.ge-clip #arena .map, body.ge-clip #arena .emotes, body.ge-clip #arena .feed, body.ge-clip #arena .combo, body.ge-clip #hud .legend, body.ge-clip .ge-full, body.ge-clip .ge-dash { display: none !important; }
-body.ge-clip #arena .timer { top: auto; bottom: 28px; }
-body:has(#arena .lobby:not([hidden])) .ge-dash, body:has(#arena .res:not([hidden])) .ge-dash, body:has(#arena .lobby:not([hidden])) #hud { display: none; }
-/* The first touch already asks for fullscreen; in the lobby the corner belongs to the rules button. */
+body.ge-clip #arena .board, body.ge-clip #arena .map, body.ge-clip #arena .emotes, body.ge-clip #arena .menu, body.ge-clip #arena .ticker, body.ge-clip #arena .lm, body.ge-clip #arena .warm, body.ge-clip #hud .legend, body.ge-clip .ge-full, body.ge-clip .ge-dash { display: none !important; }
+body.ge-clip #arena .topc { top: auto; bottom: 28px; }
+#arena:has(.res:not([hidden])) .overlay :is(.emotes, .menu, .warm, .tags, .pw) { display: none; }
+body:has(#arena .lobby:not([hidden])) :is(.ge-dash, .ge-stick, .ge-hint), body:has(#arena .res:not([hidden])) :is(.ge-dash, .ge-stick, .ge-hint), body:has(#arena .lobby:not([hidden])) #hud { display: none; }
+/* The first touch already asks for fullscreen; in the lobby the corner belongs to the tools. */
 body:has(#arena .lobby:not([hidden])) .ge-full { display: none; }
-/* Medium desktop widths: tools collapse to icons before the top bar would wrap. */
-@media (max-width: 1100px) { #arena .tools .lbl { display: none; } #arena .cols { gap: var(--ge-s3); } }
-/* Narrow windows (half-screen desktop, portrait): one column that scrolls; the action bar stays pinned. */
+@media (max-width: 1100px) { #arena .tools .lbl { display: none; } }
+/* Narrow windows (half-screen desktop, portrait): one column, the action bar stays pinned. */
 @media (max-width: 760px) {
-  #arena .lobby { gap: var(--ge-s3); padding-inline: calc(12px + var(--ge-sl)) calc(12px + var(--ge-sr)); }
-  #arena .title small { display: none; }
-  #arena .cols { display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; gap: var(--ge-s3); margin-inline: -4px; padding-inline: 4px; }
-  #arena .col { flex: 0 0 auto; padding-bottom: 0; }
-  #arena .col > .list { overflow: visible; }
-  #arena .col.c-room { order: -1; }
+  #arena .lobby { padding-inline: calc(12px + var(--ge-sl)) calc(12px + var(--ge-sr)); }
+  #arena .rc-head { flex-wrap: wrap; }
   #arena .foot { flex-direction: column; align-items: stretch; gap: var(--ge-s2); }
   #arena .rules .rc { display: none; }
   #arena .rules .full { width: 100%; }
   #arena .foot .actions { justify-content: space-between; }
   #arena .foot .actions .cta { flex: 1 1 auto; }
+  #arena .res .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; }
 }
-/* Phones play in landscape: HUD hugs the corners, thumbs own the bottom corners. */
+@media (max-width: 560px) { #arena .slots, #arena .sheet .list { grid-template-columns: minmax(0, 1fr); } }
+/* Phones (landscape) and short windows: everything hugs the corners, thumbs own the bottom corners. */
 @media (pointer: coarse), (max-height: 520px) {
-  #arena .timer { top: calc(4px + var(--ge-st)); padding: 2px 10px 3px; } #arena .timer b { font-size: 20px; } #arena .timer span, #arena .timer .lock { font-size: 9.5px; letter-spacing: .06em; }
-  #arena .board { top: calc(6px + var(--ge-st)); right: calc(8px + var(--ge-sr)); width: 156px; padding: 4px 8px; } #arena .row { font-size: 11px; line-height: 14px; gap: 5px; padding: 1px 0; grid-template-columns: 10px 8px 1fr auto; } #arena .row .lv2, #arena .row .hp { display: none; } #arena .row .ms { min-width: 0; }
-  #arena .map { width: 96px; height: 96px; top: calc(114px + var(--ge-st)); right: calc(8px + var(--ge-sr)); bottom: auto; left: auto; }
-  #arena .feed { top: calc(84px + var(--ge-st)); left: calc(8px + var(--ge-sl)); right: auto; width: 230px; align-items: flex-start; } #arena .feed div { font-size: 10.5px; padding: 3px 8px; }
-  #arena .combo { bottom: calc(6px + var(--ge-tap) + 4px + var(--ge-sb)); font-size: 14px; }
-  #arena .center b { font-size: 56px; } #arena .center span { font-size: 12px; }
-  #arena .emotes { left: 50%; right: auto; transform: translateX(-50%); bottom: calc(6px + var(--ge-sb)); flex-direction: row; gap: 4px; } #arena .emotes button { width: var(--ge-tap); height: var(--ge-tap); font-size: 20px; background: rgba(16,18,20,.4); }
-  #arena .warm { top: calc(50px + var(--ge-st)); font-size: 11px; padding: 3px 4px 3px 10px; gap: 6px; } #arena .warm .btn { min-height: var(--ge-tap); padding: 4px 10px; font-size: 11px; } #arena .warm .wl { display: none; } #arena .warm .ws { display: inline; }
-  #arena .notice { bottom: auto; top: 30%; font-size: 12px; padding: 7px 12px; }
-  #arena .tag { font-size: 10px; }
-  #arena .hubmini { top: auto; bottom: calc(6px + var(--ge-sb)); left: calc(8px + var(--ge-sl)); font-size: 9.5px; padding: 2px 7px; }
-  #arena .res .card { padding: 14px 18px; } #arena .res h2 { font-size: 22px; } #arena .res table { margin-top: 8px; font-size: 11px; } #arena .res td, #arena .res th { padding: 4px 6px; }
+  #arena .map { display: none; }
+  #arena .menu { left: calc(8px + var(--ge-sl)); top: calc(7px + var(--ge-st)); }
+  #arena .topc { top: calc(6px + var(--ge-st)); gap: 4px; }
+  #arena .timer { padding: 1px 14px 2px; } #arena .timer b { font-size: 22px; }
+  #arena .warm button { font-size: 12px; padding: 0 14px; }
+  #arena .lm { font-size: var(--ge-fs-xs); padding: 2px 10px; }
+  #arena .ticker { font-size: 13px; }
+  #arena .board { top: calc(6px + var(--ge-st)); right: calc(8px + var(--ge-sr)); width: 176px; gap: 4px; }
+  #arena .board .rank { padding: 2px 14px 3px; } #arena .board .rank b { font-size: 21px; } #arena .board .rank span { font-size: 12px; }
+  #arena .board .top3 { padding: 3px 8px; }
+  #arena .row { font-size: 11px; line-height: 16px; gap: 5px; grid-template-columns: 10px 7px minmax(0, 1fr) 8.2ch; } #arena .row i { width: 7px; height: 7px; }
+  #arena .pw { left: calc(60px + var(--ge-sl)); top: calc(56px + var(--ge-st)); }
+  #arena .center b { font-size: 56px; } #arena .center > span { font-size: 12px; } #arena .center .msg { font-size: var(--ge-fs-sm); padding: 6px 14px; }
+  #arena .revive { top: calc(42% + 48px); }
+  #arena .tag { font-size: 10px; } #arena .tag.edge { font-size: var(--ge-fs-xs); padding: 2px 9px; }
+  #arena .notice { bottom: auto; top: 30%; font-size: var(--ge-fs-sm); padding: 7px 14px; }
+  #arena .res .card { gap: 12px; } #arena .res .hero { gap: 24px; }
+  #arena .res .rankbig { min-width: 120px; } #arena .res .rankbig b { font-size: 84px; } #arena .res .rankbig span { font-size: 14px; }
+  #arena .res .tiles { grid-template-columns: repeat(3, 116px); gap: 8px; } #arena .res .tile { padding: 10px 6px; } #arena .res .tile b { font-size: 22px; }
+  #arena .res .acts .btn { min-height: 48px; min-width: 112px; font-size: 15px; } #arena .res .acts .btn.primary { min-width: 200px; font-size: 17px; } #arena .res .acts .chip { min-height: 48px; }
 }
-/* Landscape phones / short windows: compact top bar, three short scrolling columns, pinned action bar. */
+/* Landscape phones / short windows: compact lobby (top bar, one panel, pinned action bar). */
 @media (pointer: coarse) and (orientation: landscape) and (min-width: 561px), (max-height: 520px) and (min-width: 561px) {
   #arena .lobby { gap: var(--ge-s2); padding: calc(6px + var(--ge-st)) calc(10px + var(--ge-sr)) calc(6px + var(--ge-sb)) calc(10px + var(--ge-sl)); }
-  #arena .top .bt { display: flex; align-items: baseline; gap: var(--ge-s2); min-width: 0; }
-  #arena .btn.back { min-height: var(--ge-tap); padding: 4px 10px; } #arena .btn.back .bl { display: none; } #arena .btn.back .bs { display: inline; }
-  #arena .title { font-size: 20px; } #arena .brand { font-size: 9.5px; letter-spacing: .2em; } #arena .title small { display: none; }
+  #arena .title { font-size: 19px; } #arena .brand { font-size: 9.5px; letter-spacing: .2em; }
   #arena .tools .lbl { display: none; } #arena .tools .chip { padding: 4px 10px; }
   #arena .btn { padding: 8px 12px; }
-  #arena .cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: hidden; gap: var(--ge-s2); margin: 0; padding: 0; }
-  #arena .col { padding: 8px 8px 0; border-radius: var(--ge-r2); }
-  #arena .col > .list { overflow-y: auto; padding-bottom: 8px; }
-  #arena .col.c-room { order: 0; }
-  #arena .h { margin-bottom: 6px; font-size: var(--ge-fs-xs); } #arena .h .step { width: 18px; height: 18px; font-size: 11px; }
-  #arena .city, #arena .veh { padding: 6px 8px; margin-bottom: 6px; } #arena .city { grid-template-columns: 24px 1fr; gap: 6px; } #arena .city .lv small { display: none; } #arena .city .lv { font-size: 18px; } #arena .city .nm { font-size: 14px; } #arena .city .nm span { display: none; } #arena .city .tg, #arena .veh .bl { font-size: var(--ge-fs-xs); }
-  #arena .slot { padding: 6px 8px; margin-bottom: 6px; } #arena .slot .n { font-size: 13px; }
-  #arena .veh .nm { font-size: 13.5px; } #arena .veh .nm span { display: none; } #arena .veh .bars { display: none; }
-  #arena .room { padding: 8px; gap: 6px; margin-bottom: 8px; } #arena .room .btn .apps { display: none; } #arena .room .code { font-size: 16px; } #arena .room .gift { display: none; }
-  #arena .nick { margin-bottom: 6px; } #arena .nick input { min-height: 36px; padding: 5px 8px; }
+  #arena .roomcard { gap: var(--ge-s2); padding: 8px 10px; border-radius: var(--ge-r2); }
+  #arena .rc-id .code { font-size: 18px; }
+  #arena .pick { font-size: 13px; padding: 0 12px; }
+  #arena .slots { gap: 6px; } #arena .slot { padding: 4px 10px; } #arena .slot .n { font-size: 13px; }
   #arena .foot { flex-direction: row; align-items: center; gap: var(--ge-s2); }
   #arena .rules .rc { display: none; } #arena .rules .full { font-size: 12px; max-height: 60vh; }
   #arena .foot .actions { flex: 0 1 auto; justify-content: flex-end; }
   #arena .btn.cta { min-height: 48px; font-size: 16px; padding: 4px 18px; }
+  #arena .sheet .card { padding: 10px 12px; gap: var(--ge-s2); } #arena .sheet .list { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 }
-@media (max-height: 520px) and (max-width: 700px) { #arena .foot label.tog { padding: 0 6px; } #arena .btn.cta small { display: none; } #arena .foot [data-a="join"] { padding-inline: 10px; } }
-/* Narrow portrait: the mass panel moves to the top, so the combo lines take the free bottom-left corner (centred they would touch the minimap). */
-@media (max-width: 700px) and (min-height: 521px) { #arena .combo { left: calc(12px + var(--ge-sl)); transform: none; text-align: left; } }
+@media (max-height: 520px) and (max-width: 700px) { #arena .btn.cta small { display: none; } #arena .foot label.tog { padding: 0 6px; } }
 `;
 
-const STAT = (v: number, lo: number, hi: number) => Math.round(Math.max(0.08, Math.min(1, (v - lo) / (hi - lo))) * 100);
+/** Emote fan order: the six emotes (1–6, same as the keys) then the camera toggle. */
+const FAN = [1, 2, 3, 4, 5, 6] as const;
+const hexColor = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
+const slotColor = (slot: number) => hexColor(SLOT_COLORS[slot % SLOT_COLORS.length]);
+const ORD_ZH = ['冠军', '第二名', '第三名', '第四名', '第五名', '第六名'];
+const ORD_EN = ['Champion', '2nd place', '3rd place', '4th place', '5th place', '6th place'];
+/** Ticker priority: a more important line is never replaced by a lesser one while fresh. */
+const TONE_RANK: Record<string, number> = { info: 0, up: 1, combo: 1, bonus: 2, bad: 2, kill: 2 };
 
 export class ArenaUi {
   readonly el = document.createElement('div');
@@ -266,11 +281,34 @@ export class ArenaUi {
   private mapAt = 0;
   /** Epoch whose "friend joined, new round" notice was already shown. */
   private joinedNoticeEp = -1;
+  /** Lobby picker sheet that is open ('city' / 'veh'), kept across presence re-renders. */
+  private sheet: 'city' | 'veh' | null = null;
+  // In-round transient state (reset each round).
+  private tickerRank = -1;
+  private tickerAt = 0;
+  private tickerAnim: Animation | null = null;
+  private lastCombo = 0;
+  private cuBracket = 0;
+  private cuAt = -1e9;
+  private boardKey = '';
+  private lmKey = '';
+  private lmLeft = -1;
+  private lmChangedAt = -1e9;
+  private lmNear = false;
+  private lmNearAt = -1e9;
+  private lmParts: WorldObject[] | null = null;
+  private lmFor: ArenaGame | null = null;
+  private pwKey = '';
+  private centerKey = '';
+  private peak = 0;
+  private fanTimer = 0;
   onStory: (() => void) | null = null;
   onEmote: ((id: number) => void) | null = null;
   onShare: (() => void) | null = null;
-  /** Toggle follow / first-person camera (🎥 button; V on a keyboard). */
+  /** Toggle follow / first-person camera (🎥 in the emote fan; V on a keyboard). */
   onCamera: (() => void) | null = null;
+  /** ⏸ in a round: the pause / leave card (the same one the Android back button opens). Null hides ⏸. */
+  onMenu: (() => void) | null = null;
   /** Runs before a Start click starts the round (portal ad break tied to the click); never rejects. */
   onBeforeStart: (() => Promise<void>) | null = null;
   /** Rewarded ads (platform SDK): null / false hides the ad buttons. */
@@ -283,7 +321,7 @@ export class ArenaUi {
   panels!: ArenaPanels;
   /** Site directory (live count); null without a backend. */
   hub: HubLike | null = null;
-  /** Leave for the hub screen (null where there is no hub: claude.ai rooms, local tabs, tests). */
+  /** Leave for the home screen (null where there is none: claude.ai rooms, local tabs, tests). */
   onHub: (() => void) | null = null;
 
   constructor(
@@ -300,100 +338,114 @@ export class ArenaUi {
     this.lobby = this.el.querySelector('.lobby') as HTMLElement;
     this.overlay = this.el.querySelector('.overlay') as HTMLElement;
     this.results = this.el.querySelector('.res') as HTMLElement;
+    // A tap anywhere outside the emote fan closes it.
+    document.addEventListener('pointerdown', (e) => {
+      const fan = this.overlay.querySelector('.emotes');
+      if (fan && !fan.contains(e.target as Node)) this.setFan(false);
+    }, true);
     this.renderLobby();
   }
 
   installPanels(hooks: PanelHooks): void {
-    this.panels = new ArenaPanels(this.el, hooks);
+    // The nickname moved from the lobby into settings (auto-generated names; editing is optional).
+    const s = this.session;
+    this.panels = new ArenaPanels(this.el, {
+      ...hooks,
+      nickname: hooks.nickname ?? {
+        get: () => s.name,
+        set: (n) => {
+          s.setNickname(n);
+          try {
+            localStorage.setItem('grow-arena-name', s.name);
+          } catch {
+            /* private mode */
+          }
+          this.renderLobby();
+          return s.name;
+        },
+      },
+    });
   }
 
-  // ── Lobby ─────────────────────────────────────────────────────────────────
+  // ── Lobby (waiting room) ──────────────────────────────────────────────────
   renderLobby(): void {
     const s = this.session;
     const inLobby = s.match.ph === 'lobby';
     this.lobby.hidden = !inLobby;
     this.overlay.hidden = inLobby;
-    if (!inLobby) return;
+    if (!inLobby) {
+      this.sheet = null;
+      return;
+    }
     const host = s.isHost();
     const players = s.lobbyPlayers();
     const me = players.find((p) => p.isMe);
     const specs = s.spectators().length;
     const prog = progress();
-    const online = this.modeLabel;
     const peersN = s.net.peers().length;
+    const online = s.net.kind === 'online';
+    const halloween = isHalloween(s.city);
     // Online rooms: say whether the realtime link is up, so "only me online" is never a mystery.
     const link = s.net as { status?: string; statusDetail?: string };
     const linkLine =
       link.status === 'connected'
-        ? `<span class="net ok">🟢 ${L('联机已连接', 'Online: connected')}</span>`
+        ? `<span class="net ok">● ${L('联机已连接', 'Online')}</span>`
         : link.status === 'error'
-          ? `<span class="net bad">🔴 ${L('联机服务连接失败，正在重试；现在只能和 AI 玩', 'Online service unreachable, retrying — AI only for now')} <small>(${(link.statusDetail ?? '').replace(/[<>&"]/g, '')})</small></span>`
-          : `<span class="net wait">⏳ ${L('正在连接联机服务…', 'Connecting to the online service…')}</span>`;
-    const invite =
-      s.net.kind === 'online'
-        ? `<div class="rh">${linkLine}</div><div class="code-row">${L('房间号', 'Room')} <b class="code"></b></div>${this.pubControl()}<button class="btn outline" data-a="copy">📣 ${L('邀请好友', 'Invite friends')}<span class="apps">${L('（微信 / 抖音 / 小红书…）', ' (WhatsApp / TikTok / IG…)')}</span></button><div>${L('把链接发给好友就能一起玩（最多 4 人）', 'Send the link to friends to play together (up to 4)')}</div><div class="gift">🎁 ${L('分享就送派对帽，和好友打完一局送限定涂装', 'Share for a free Party Hat; play a match with a friend for an exclusive skin')}</div>`
-        : s.net.kind === 'room'
-          ? L('邀请好友：点页面右上角的 <b>Share</b>，给好友「可互动」或更高权限，再把链接发给他们。好友用自己的 Claude 账号登录打开即可加入。', 'Invite friends: click <b>Share</b> (top right), give them “can interact”, and send them the link. They join with their own Claude account.')
-          : s.net.kind === 'local'
-            ? L('本地多开测试：同一浏览器再开一个标签页即可加入。', 'Local test: open another tab in this browser to join.')
-            : `${L('单人模式：AI 对手补满 4 个位置。', 'Solo: AI rivals fill the empty slots.')}<br><button class="btn outline" data-a="copy">📣 ${L('分享游戏给好友', 'Share the game')}</button>`;
-    const onlineRoom = s.net.kind === 'online';
+          ? `<span class="net bad">● ${L('联机服务连接失败，正在重试 · 现在只能和 AI 玩', 'Online service unreachable, retrying · AI only for now')}</span>`
+          : `<span class="net wait">● ${L('正在连接联机服务…', 'Connecting…')}</span>`;
+    const seatsLine = halloween ? L(`最多 ${HW.maxPlayers} 人 · 万圣节大逃杀`, `Up to ${HW.maxPlayers} players · Halloween hunt`) : L('最多 4 人 · 吞下整座城市', 'Up to 4 players · eat the city');
+    const sub = online
+      ? `${linkLine} · <b>${peersN}</b> ${L('人在房间', 'in room')}${specs ? ` · ${specs} ${L('人观战', 'watching')}` : ''}`
+      : s.net.kind === 'room'
+        ? L('点页面右上角 Share 邀请好友（可互动权限）', 'Invite: Share (top right) → “can interact”')
+        : s.net.kind === 'local'
+          ? L('本地多开：同一浏览器再开一个标签页即可加入', 'Local test: open another tab to join')
+          : `${this.modeLabel} · ${seatsLine}`;
+    const city = cityById(s.city) ?? CITIES[0];
+    const veh = VEHICLES[s.vehicle];
     const waiting = players.filter((p) => !p.isMe && p.id !== s.hostId() && !p.ready).length;
-    const startLabel = s.warmupReady()
-      ? `${L('先和 AI 热身', 'Warm up vs AI')}<small>${L('好友来了自动重开', 'restarts when a friend joins')}</small>`
-      : L('开始比赛', 'Start');
+    const startLabel = s.warmupReady() ? `${L('先和 AI 热身', 'Warm up vs AI')}<small>${L('好友来了自动重开', 'restarts when a friend joins')}</small>` : L('开始比赛', 'Start');
+    const cityLabel = isHalloween(city.id) ? `🎃 ${L(city.nameZh, city.name)}` : `${city.level ? `${city.level} · ` : '★ '}${L(city.nameZh, city.name)}`;
     // Re-renders (presence updates) must not close the rules or jump the scroll position.
     const rulesOpen = (this.lobby.querySelector('details.rules') as HTMLDetailsElement | null)?.open ?? false;
-    const scrolls = [...this.lobby.querySelectorAll<HTMLElement>('.cols, .list')].map((e) => e.scrollTop);
+    const scrolls = [...this.lobby.querySelectorAll<HTMLElement>('.slots, .sheet .list')].map((e) => e.scrollTop);
     const hadFocus = this.lobby.contains(document.activeElement);
     this.lobby.innerHTML = `
       <div class="top">
-        <div class="lead">${this.onHub ? `<button class="btn back" data-a="hub" aria-label="${L('返回房间大厅', 'Back to the room browser')}">← <span class="bl">${L('返回房间大厅', 'Room browser')}</span><span class="bs">${L('大厅', 'Rooms')}</span></button>` : ''}<div class="bt"><div class="brand">GROW EVERYTHING</div><div class="title">${L('竞技场', 'Arena')}<small>${isHalloween(s.city) ? L(`最多 ${HW.maxPlayers} 人 · 万圣节大逃杀`, `Up to ${HW.maxPlayers} players · Halloween hunt`) : L('最多 4 人 · 吞下整座城市', 'Up to 4 players · eat the city')}</small></div></div></div>
-        <div class="tools"><span class="chip hubcount" hidden><i></i><span></span></span><span class="chip coins" title="${L('金币', 'Coins')}">◎ ${prog.coins}</span><button class="btn icon" data-a="shop" aria-label="${L('商店', 'Shop')}">🛒<span class="lbl">${L('商店', 'Shop')}</span></button><button class="btn icon" data-a="lang" aria-label="${L('Switch to English', '切换到中文')}">${otherLangLabel()}</button><button class="btn icon" data-a="settings" aria-label="${L('设置', 'Settings')}">⚙</button><button class="btn icon" data-a="story" aria-label="${L('剧情模式', 'Story')}">📖<span class="lbl">${L('剧情模式', 'Story')}</span></button></div>
+        <div class="lead">${this.onHub ? `<button class="btn back glass" data-a="hub" aria-label="${L('返回主页', 'Back to home')}">← ${L('主页', 'Home')}</button>` : ''}<div class="bt"><div class="brand">GROW EVERYTHING</div><div class="title">${online || s.net.kind === 'room' ? L('房间', 'Room') : L('竞技场', 'Arena')}</div></div></div>
+        <div class="tools"><span class="chip hubcount" hidden><i></i><span></span></span><span class="chip coins" title="${L('金币', 'Coins')}">◎ ${prog.coins}</span><button class="btn icon" data-a="shop" aria-label="${L('商店', 'Shop')}">🛒<span class="lbl">${L('商店', 'Shop')}</span></button><button class="btn icon" data-a="lang" aria-label="${L('Switch to English', '切换到中文')}">${otherLangLabel()}</button><button class="btn icon" data-a="settings" aria-label="${L('设置', 'Settings')}">⚙</button>${this.onHub ? '' : `<button class="btn icon" data-a="story" aria-label="${L('剧情模式', 'Story')}">📖</button>`}</div>
       </div>
-      <div class="cols">
-        <div class="col c-city"><div class="h"><span class="step">1</span>${L('选关卡', 'Pick a level')}${host ? '' : `<span class="sub">${L('由房主选择', 'host picks')}</span>`}</div><div class="list cities"></div></div>
-        <div class="col c-veh"><div class="h"><span class="step">2</span>${L('选车辆', 'Pick a vehicle')}</div><div class="list vehs"></div></div>
-        <div class="col c-room"><div class="h">${L('玩家', 'Players')}<span class="sub">${online}${s.net.kind === 'solo' ? '' : ` · <b>${peersN}</b> ${L('人在房间', 'in room')}`}${specs ? ` · ${specs} ${L('人观战', 'watching')}` : ''}</span></div><div class="list">
-          ${onlineRoom ? `<div class="room invite">${invite}</div>` : ''}${s.net.kind === 'room' ? '' : `<label class="nick">${L('昵称', 'Name')} <input maxlength="16" aria-label="${L('昵称', 'Name')}"></label>`}<div class="slots"></div>
-          ${onlineRoom ? '' : `<div class="invite">${invite}</div>`}</div></div>
+      <div class="roomcard glass">
+        <div class="rc-head">
+          <div class="rc-id">${online ? `<div class="code-row">${L('房间号', 'Room')} <b class="code"></b></div>` : ''}<div class="sub" title="${(link.statusDetail ?? '').replace(/[<>&"]/g, '')}">${sub}</div></div>
+          ${s.net.kind === 'room' || s.net.kind === 'local' ? '' : `<button class="btn outline" data-a="copy">📣 ${online ? L('邀请好友', 'Invite friends') : L('分享给好友', 'Share')}</button>`}
+        </div>
+        <div class="picks">
+          <button class="pick" data-a="pick-city" ${host ? '' : 'disabled'} aria-label="${L('关卡', 'Level')}"><span>${cityLabel}</span>${host ? `<span class="chg">${L('更换', 'Change')} ›</span>` : `<small>${L('房主选择', 'host picks')}</small>`}</button>
+          <button class="pick" data-a="pick-veh" aria-label="${L('车辆', 'Vehicle')}"><i style="background:${hexColor(veh.shell)}"></i><span>${L(veh.nameZh, veh.name)}</span><span class="chg">${L('更换', 'Change')} ›</span></button>
+          ${this.pubControl()}
+        </div>
+        <div class="slots"></div>
       </div>
       <div class="foot">
-        <details class="rules"><summary><span class="rk">📖 ${L('规则', 'Rules')}</span><span class="rc">🦷 ${L('大 <b>25%</b> 就能吞掉对手', '<b>25%</b> bigger eats')}</span><span class="rc">♥ ${L('每人 <b>3</b> 条命', '<b>3</b> lives')}</span><span class="rc">⏱ <b>${roundSecondsFor(s.city) / 60}</b> ${L('分钟一局', 'min')}</span>${isHalloween(s.city) ? `<span class="rc">👻 ${L('下半场被抓 = <b>0 分</b>', 'Caught in the 2nd half = <b>0</b>')}</span>` : ''}<span class="rc">⚡🧲🛡 ${L('道具', 'Power-ups')}</span><span class="more">${L('详情', 'Details')}</span></summary><div class="full">${L(
-          `${isHalloween(s.city) ? `万圣节小镇：一局 ${roundSecondsFor(s.city) / 60} 分钟，最多 ${HW.maxPlayers} 人。上半场（${HW.huntAt / 60} 分钟）照常吃东西长大，结束时你的质量就是你的分数。下半场所有车变回小车，${HUNTERS.map((h) => hunterName(h)[0]).join('、')} 三个最恐怖的 BOSS 从中央广场爬出来追人：被抓到分数清零并出局。BOSS 吃不掉也打不过。下半场地图某个角落藏着隐身的蛋之谷，每局位置不同：找到她、在她身边按喇叭 📯 叫醒她，拿到煎蛋背包——隐身 10 秒（BOSS 看不见你）并且分数 +1/3。地图上其他所有万圣节东西（南瓜、墓碑、骷髅、吸血鬼、狼人、女巫……）上半场都能被你的车吃掉。最后按分数排名——上半场落后的人，只要活到最后，就可能反超。<br>` : ''}规则：比对手大 25% 就能把它整个吞掉（得到它 60% 的质量）。每人 3 条命，被吞后留 45% 质量重生。${A.roundSeconds / 60} 分钟结束，或只剩一人，或地标被拆完。金色箱子、连击、第一滴血、吞掉第一名（悬赏）、拆掉地标最后一块都有奖励；落后的人吃东西有追赶加成；道具箱：⚡加速、🧲强磁、🛡护盾（不会被吃）；冲刺撞上吃不动的东西会被眩晕并掉质量。`,
-          `${isHalloween(s.city) ? `Halloween Town: a ${roundSecondsFor(s.city) / 60}-minute round for up to ${HW.maxPlayers} players. First half (${HW.huntAt / 60} min): eat and grow as usual — your mass at half time is your score. Second half: every machine shrinks back to small and the three bosses — ${HUNTERS.map((h) => hunterName(h)[1]).join(', ')} — crawl out of the central plaza to hunt you. Caught = score 0 and you're out. Bosses can't be eaten or beaten. Somewhere in the second half an invisible girl, Egg Valley, hides in a different corner every round: find her and HONK 📯 next to her to get her fried-egg backpack — 10 s of invisibility (the bosses can't see you) and +1/3 score. Everything else on the map (pumpkins, tombstones, skeletons, vampires, werewolves, witches…) is food for your machine in the first half. Final ranking is by score, so whoever is behind can still win by surviving.<br>` : ''}Rules: be 25% bigger than a rival to swallow it whole (you get 60% of its mass). 3 lives each; when eaten you respawn with 45% of your mass. The round ends after ${A.roundSeconds / 60} minutes, when one machine is left, or when the landmark is torn down. Golden crates, combos, first blood, the leader's bounty and the last landmark piece all pay extra; machines behind the leader get a catch-up bonus. Power-ups: ⚡ speed, 🧲 magnet, 🛡 shield (can't be eaten). Dashing into something you can't eat stuns you and costs mass.`,
+        <details class="rules"><summary><span class="rk">📖 ${L('规则', 'Rules')}</span><span class="rc">🦷 ${L('大 <b>25%</b> 就能吞掉对手', '<b>25%</b> bigger eats')}</span><span class="rc">♥ ${L('每人 <b>3</b> 条命', '<b>3</b> lives')}</span><span class="rc">⏱ <b>${roundSecondsFor(s.city) / 60}</b> ${L('分钟一局', 'min')}</span>${halloween ? `<span class="rc">👻 ${L('下半场被抓 = <b>0 分</b>', 'Caught in the 2nd half = <b>0</b>')}</span>` : ''}</summary><div class="full">${L(
+          `${halloween ? `万圣节小镇：一局 ${roundSecondsFor(s.city) / 60} 分钟，最多 ${HW.maxPlayers} 人。上半场（${HW.huntAt / 60} 分钟）照常吃东西长大，结束时你的质量就是你的分数。下半场所有车变回小车，${HUNTERS.map((h) => hunterName(h)[0]).join('、')} 三个最恐怖的 BOSS 从中央广场爬出来追人：被抓到分数清零并出局。BOSS 吃不掉也打不过。下半场地图某个角落藏着隐身的蛋之谷，每局位置不同：找到她、在她身边按喇叭 📯 叫醒她，拿到煎蛋背包——隐身 10 秒（BOSS 看不见你）并且分数 +1/3。地图上其他所有万圣节东西（南瓜、墓碑、骷髅、吸血鬼、狼人、女巫……）上半场都能被你的车吃掉。最后按分数排名——上半场落后的人，只要活到最后，就可能反超。<br>` : ''}规则：比对手大 25% 就能把它整个吞掉（得到它 60% 的质量）。每人 3 条命，被吞后留 45% 质量重生。${A.roundSeconds / 60} 分钟结束，或只剩一人，或地标被拆完。金色箱子、连击、第一滴血、吞掉第一名（悬赏）、拆掉地标最后一块都有奖励；落后的人吃东西有追赶加成；道具箱：⚡加速、🧲强磁、🛡护盾（不会被吃）；冲刺撞上吃不动的东西会被眩晕并掉质量。`,
+          `${halloween ? `Halloween Town: a ${roundSecondsFor(s.city) / 60}-minute round for up to ${HW.maxPlayers} players. First half (${HW.huntAt / 60} min): eat and grow as usual — your mass at half time is your score. Second half: every machine shrinks back to small and the three bosses — ${HUNTERS.map((h) => hunterName(h)[1]).join(', ')} — crawl out of the central plaza to hunt you. Caught = score 0 and you're out. Bosses can't be eaten or beaten. Somewhere in the second half an invisible girl, Egg Valley, hides in a different corner every round: find her and HONK 📯 next to her to get her fried-egg backpack — 10 s of invisibility (the bosses can't see you) and +1/3 score. Everything else on the map (pumpkins, tombstones, skeletons, vampires, werewolves, witches…) is food for your machine in the first half. Final ranking is by score, so whoever is behind can still win by surviving.<br>` : ''}Rules: be 25% bigger than a rival to swallow it whole (you get 60% of its mass). 3 lives each; when eaten you respawn with 45% of your mass. The round ends after ${A.roundSeconds / 60} minutes, when one machine is left, or when the landmark is torn down. Golden crates, combos, first blood, the leader's bounty and the last landmark piece all pay extra; machines behind the leader get a catch-up bonus. Power-ups: ⚡ speed, 🧲 magnet, 🛡 shield (can't be eaten). Dashing into something you can't eat stuns you and costs mass.`,
         )}</div></details>
         <div class="actions">
-          <button class="btn${me || host ? '' : ' primary cta'}" data-a="join">${me ? L('离开 · 观战', 'Leave · spectate') : L('加入比赛', 'Join')}</button>
+          ${s.net.kind === 'solo' && me ? '' : `<button class="btn${me || host ? '' : ' primary cta'}" data-a="join">${me ? L('观战', 'Spectate') : L('加入比赛', 'Join')}</button>`}
           ${me && !host ? `<button class="btn ${s.ready ? 'is-ready' : 'primary cta'}" data-a="ready" aria-pressed="${s.ready}">${s.ready ? `✓ ${L('已准备', 'Ready')}<small>${L('点击取消', 'tap to undo')}</small>` : `${L('点我准备', 'Tap when ready')}<small>${L('房主等你准备好才能开始', 'the host starts once you are ready')}</small>`}</button>` : ''}
-          ${host ? `<label class="tog"><input type="checkbox" id="arena-bots" ${s.bots ? 'checked' : ''}> ${L('AI 对手补位', 'Fill with AI')}</label><button class="btn primary cta" data-a="start" ${s.canStart() ? '' : 'disabled'}>${s.canStart() ? startLabel : `${L('等待准备', 'Waiting')}<small>${L(`${waiting} 人还没准备`, `${waiting} not ready yet`)}</small>`}</button>` : `<span class="chip wait-host">${s.ready ? L('✓ 已准备 · 等待房主开始', '✓ Ready · waiting for the host') : L('准备好后房主才能开始', 'Get ready so the host can start')}</span>`}
+          ${host ? `<label class="tog"><input type="checkbox" id="arena-bots" ${s.bots ? 'checked' : ''}> ${L('AI 补位', 'Fill with AI')}</label><button class="btn primary cta" data-a="start" ${s.canStart() ? '' : 'disabled'}>${s.canStart() ? startLabel : `${L('等待准备', 'Waiting')}<small>${L(`${waiting} 人还没准备`, `${waiting} not ready yet`)}</small>`}</button>` : `<span class="chip wait-host">${s.ready ? L('✓ 已准备 · 等待房主开始', '✓ Ready · waiting for the host') : L('准备好后房主才能开始', 'Get ready so the host can start')}</span>`}
         </div>
-      </div>`;
-    // Cities.
-    const cities = this.lobby.querySelector('.cities') as HTMLElement;
-    for (const c of CITIES) {
-      const locked = c.level > prog.unlocked;
-      const b = document.createElement('button');
-      b.className = 'city';
-      b.setAttribute('aria-pressed', String(s.city === c.id));
-      b.disabled = !host || locked;
-      const event = isHalloween(c.id);
-      b.innerHTML = `<div class="lv">${event ? '🎃' : c.level || '★'}<small>${event ? L('活动', 'EVENT') : c.level ? L('关', 'LEVEL') : L('加分', 'BONUS')}</small></div><div><div class="nm"></div><div class="tg"></div></div>`;
-      (b.querySelector('.nm') as HTMLElement).innerHTML = `${L(c.nameZh, c.name)}<span>${L(c.name.toUpperCase(), '')}</span>${locked ? ' 🔒' : ''}`;
-      (b.querySelector('.tg') as HTMLElement).textContent = locked ? L(`赢下第 ${c.level - 1} 关解锁`, `Win level ${c.level - 1} to unlock`) : `${L(c.taglineZh ?? c.tagline, c.tagline)}${event ? L(` · ${HW.maxPlayers} 人 · ${roundSecondsFor(c.id) / 60} 分钟`, ` · ${HW.maxPlayers} players · ${roundSecondsFor(c.id) / 60} min`) : ''}`;
-      b.onclick = () => {
-        s.setCity(c.id);
-        this.renderLobby();
-      };
-      cities.appendChild(b);
-    }
-    // Slots.
+      </div>
+      ${this.sheet ? this.sheetHtml() : ''}`;
+    // Players.
     const slots = this.lobby.querySelector('.slots') as HTMLElement;
     for (let i = 0; i < s.seats(); i++) {
       const p = players[i];
       const d = document.createElement('div');
       d.className = `slot${p ? '' : ' empty'}`;
-      d.innerHTML = `<i style="background:#${SLOT_COLORS[i].toString(16).padStart(6, '0')}"></i><div><div class="n"></div><div class="v"></div></div><div class="st"></div>`;
+      d.innerHTML = `<i style="background:${slotColor(i)}"></i><div style="min-width:0"><div class="n"></div><div class="v"></div></div><div class="st"></div>`;
       const n = d.querySelector('.n') as HTMLElement;
       if (p) {
         n.textContent = p.name;
@@ -401,46 +453,20 @@ export class ArenaUi {
         (d.querySelector('.v') as HTMLElement).textContent = `${L(VEHICLES[p.vehicle].nameZh, VEHICLES[p.vehicle].name)}${p.guest ? L(' · 访客', ' · guest') : ''}`;
         const st = d.querySelector('.st') as HTMLElement;
         const isHostSlot = p.id === s.hostId();
-        st.textContent = isHostSlot ? `👑 ${L('房主', 'Host')}` : p.ready ? `✓ ${L('已准备', 'Ready')}` : `… ${L('未准备', 'Not ready')}`;
-        st.classList.add(isHostSlot ? 'host' : p.ready ? 'ok' : 'no');
-        if (!isHostSlot) d.classList.add(p.ready ? 'ready' : 'unready');
+        // Solo: no host / ready badges (there is nobody to wait for).
+        if (s.net.kind !== 'solo') {
+          st.textContent = isHostSlot ? `👑 ${L('房主', 'Host')}` : p.ready ? `✓ ${L('已准备', 'Ready')}` : L('未准备', 'Not ready');
+          st.classList.add(isHostSlot ? 'host' : p.ready ? 'ok' : 'no');
+        }
       } else {
         n.textContent = s.bots ? L('AI 对手', 'AI rival') : L('等待玩家…', 'Waiting for a player…');
         (d.querySelector('.v') as HTMLElement).textContent = s.bots ? L('开局时自动补位', 'Joins when the round starts') : L('空位', 'Open slot');
       }
       slots.appendChild(d);
     }
-    // Vehicles.
-    const vehs = this.lobby.querySelector('.vehs') as HTMLElement;
-    for (const id of VEHICLE_ORDER) {
-      const v = VEHICLES[id];
-      const b = document.createElement('button');
-      b.className = 'veh';
-      b.setAttribute('aria-pressed', String(s.vehicle === id));
-      b.innerHTML = `<div class="nm"><i style="background:#${v.shell.toString(16).padStart(6, '0')}"></i>${L(v.nameZh, v.name)} <span>${L(v.name, '')}</span></div><div class="bl"></div>
-        <div class="bars"><span>${L('速度', 'Speed')}</span><b><i style="width:${STAT(v.speed, 0.7, 1.3)}%"></i></b><span>${L('加速', 'Accel')}</span><b><i style="width:${STAT(v.accel, 0.6, 1.4)}%"></i></b><span>${L('吸取', 'Reach')}</span><b><i style="width:${STAT(v.reach, 0.6, 1.7)}%"></i></b><span>${L('吞噬', 'Bite')}</span><b><i style="width:${STAT(2 - v.eatRatio, 0.85, 1.12)}%"></i></b></div>`;
-      (b.querySelector('.bl') as HTMLElement).textContent = L(v.blurbZh, v.blurb);
-      b.onclick = () => {
-        s.setVehicle(id as VehicleLook);
-        this.renderLobby();
-      };
-      vehs.appendChild(b);
-    }
-    const code = this.lobby.querySelector('.invite .code');
+    if (this.sheet) this.fillSheet();
+    const code = this.lobby.querySelector('.rc-id .code');
     if (code) code.textContent = new URL(location.href).searchParams.get('room') ?? '';
-    const nick = this.lobby.querySelector('.nick input') as HTMLInputElement | null;
-    if (nick) {
-      nick.value = s.name;
-      nick.onchange = () => {
-        s.setNickname(nick.value);
-        try {
-          localStorage.setItem('grow-arena-name', s.name);
-        } catch {
-          /* private mode */
-        }
-        this.renderLobby();
-      };
-    }
     this.lobby.querySelectorAll('[data-a]').forEach((el) => {
       (el as HTMLButtonElement).onclick = () => {
         const a = (el as HTMLElement).dataset.a;
@@ -452,6 +478,9 @@ export class ArenaUi {
         else if (a === 'shop') return this.panels?.showShop();
         else if (a === 'settings') return this.panels?.showSettings();
         else if (a === 'lang') return toggleLang();
+        else if (a === 'pick-city') this.sheet = 'city';
+        else if (a === 'pick-veh') this.sheet = 'veh';
+        else if (a === 'sheet-x') this.sheet = null;
         else if (a === 'copy') {
           this.onShare?.();
           return;
@@ -459,22 +488,81 @@ export class ArenaUi {
         this.renderLobby();
       };
     });
+    const sheetEl = this.lobby.querySelector('.sheet') as HTMLElement | null;
+    if (sheetEl)
+      sheetEl.onclick = (e) => {
+        if (e.target === sheetEl) {
+          this.sheet = null;
+          this.renderLobby();
+        }
+      };
     if (rulesOpen) (this.lobby.querySelector('details.rules') as HTMLDetailsElement).open = true;
-    this.lobby.querySelectorAll<HTMLElement>('.cols, .list').forEach((e, i) => (e.scrollTop = scrolls[i] ?? 0));
-    // Keyboard / gamepad players land on the one button that matters (never steals focus from the name field).
+    this.lobby.querySelectorAll<HTMLElement>('.slots, .sheet .list').forEach((e, i) => (e.scrollTop = scrolls[i] ?? 0));
+    // Keyboard / gamepad players land on the one button that matters.
     if (!hadFocus && document.activeElement === document.body && matchMedia('(pointer: fine)').matches) (this.lobby.querySelector('.cta:not(:disabled)') as HTMLElement | null)?.focus({ preventScroll: true });
     const bots = this.lobby.querySelector('#arena-bots') as HTMLInputElement | null;
-    if (bots) bots.onchange = () => {
-      s.setBots(bots.checked);
-      this.renderLobby();
-    };
+    if (bots)
+      bots.onchange = () => {
+        s.setBots(bots.checked);
+        this.renderLobby();
+      };
     const pub = this.lobby.querySelector('#arena-pub') as HTMLInputElement | null;
-    if (pub) pub.onchange = () => {
-      s.setPublic(pub.checked);
-      this.onPublic?.(pub.checked);
+    if (pub)
+      pub.onchange = () => {
+        s.setPublic(pub.checked);
+        this.onPublic?.(pub.checked);
+        this.renderLobby();
+      };
+    this.updateHubCount();
+  }
+
+  private sheetHtml(): string {
+    const title = this.sheet === 'city' ? L('选关卡', 'Pick a level') : L('选车辆', 'Pick a vehicle');
+    return `<div class="sheet"><div class="card" role="dialog" aria-label="${title}"><div class="hd"><h3>${title}</h3><button class="btn icon" data-a="sheet-x" aria-label="${L('关闭', 'Close')}">✕</button></div><div class="list"></div></div></div>`;
+  }
+
+  /** The picker list: cities (host; locked ones say why) or vehicles (everyone). Picking closes it. */
+  private fillSheet(): void {
+    const s = this.session;
+    const list = this.lobby.querySelector('.sheet .list') as HTMLElement;
+    const prog = progress();
+    const pick = () => {
+      this.sheet = null;
       this.renderLobby();
     };
-    this.updateHubCount();
+    if (this.sheet === 'city') {
+      for (const c of CITIES) {
+        const locked = c.level > prog.unlocked;
+        const event = isHalloween(c.id);
+        const b = document.createElement('button');
+        b.className = 'city';
+        b.setAttribute('aria-pressed', String(s.city === c.id));
+        b.disabled = !s.isHost() || locked;
+        b.innerHTML = `<div class="nm"><b>${event ? '🎃' : c.level || '★'}</b><span></span></div><div class="tg"></div>`;
+        (b.querySelector('.nm span') as HTMLElement).textContent = `${L(c.nameZh, c.name)}${locked ? ' 🔒' : ''}`;
+        (b.querySelector('.tg') as HTMLElement).textContent = locked ? L(`赢下第 ${c.level - 1} 关解锁`, `Win level ${c.level - 1} to unlock`) : `${L(c.taglineZh ?? c.tagline, c.tagline)}${event ? L(` · ${HW.maxPlayers} 人 · ${roundSecondsFor(c.id) / 60} 分钟`, ` · ${HW.maxPlayers} players · ${roundSecondsFor(c.id) / 60} min`) : ''}`;
+        b.onclick = () => {
+          s.setCity(c.id);
+          pick();
+        };
+        list.appendChild(b);
+      }
+      return;
+    }
+    for (const id of VEHICLE_ORDER) {
+      const v = VEHICLES[id];
+      const b = document.createElement('button');
+      b.className = 'veh';
+      b.setAttribute('aria-pressed', String(s.vehicle === id));
+      b.innerHTML = `<div class="nm"><i style="background:${hexColor(v.shell)}"></i><span></span></div><div class="bl"></div>`;
+      (b.querySelector('.nm span') as HTMLElement).textContent = L(v.nameZh, v.name);
+      (b.querySelector('.bl') as HTMLElement).textContent = L(v.blurbZh, v.blurb);
+      b.onclick = () => {
+        s.setVehicle(id as VehicleLook);
+        pick();
+      };
+      list.appendChild(b);
+    }
   }
 
   /** Telemetry hook: the host flipped public / friends-only. */
@@ -485,21 +573,18 @@ export class ArenaUi {
     const s = this.session;
     if (!this.hub || s.net.kind !== 'online') return '';
     if (s.isHost())
-      return `<label class="tog pubtog"><input type="checkbox" id="arena-pub" ${s.pub ? 'checked' : ''}><span>${s.pub ? `🌐 ${L('公开 · 任何人可加入', 'Public · anyone can join')}` : `🔒 ${L('私密 · 仅邀请链接', 'Private · invite link only')}`}<small>${s.pub ? L('房间显示在房间大厅里；关掉 = 私密', 'Listed in the room browser; untick = private') : L('不在房间大厅里显示；勾上 = 公开', 'Not listed in the room browser; tick = public')}</small></span></label>`;
-    return `<div class="pubstate">${s.pub ? `🌐 ${L('公开房间 · 房间大厅里可见', 'Public room · listed in the room browser')}` : `🔒 ${L('私密房间 · 仅邀请链接', 'Private room · invite link only')}`}</div>`;
+      return `<label class="tog pick" title="${s.pub ? L('房间显示在房间列表里；关掉 = 私密', 'Listed in the room list; untick = private') : L('不在房间列表里显示；勾上 = 公开', 'Not listed; tick = public')}"><input type="checkbox" id="arena-pub" ${s.pub ? 'checked' : ''}><span>${s.pub ? `🌐 ${L('公开房间', 'Public')}` : `🔒 ${L('私密房间', 'Private')}`}</span></label>`;
+    return `<span class="chip">${s.pub ? `🌐 ${L('公开房间', 'Public room')}` : `🔒 ${L('私密房间', 'Private room')}`}</span>`;
   }
 
-  /** The site-wide live count (lobby top bar + HUD corner); hidden unless the number is real. */
+  /** The site-wide live count (lobby top bar); hidden unless the number is real. */
   updateHubCount(): void {
     const v = this.hub?.view();
     this.el.querySelectorAll<HTMLElement>('.hubcount').forEach((el) => {
       el.hidden = !v?.available;
       if (!v?.available) return;
       const n = v.capped ? `${v.online}+` : String(v.online);
-      const rooms = v.rooms.length + v.privateRooms;
-      (el.querySelector('span') as HTMLElement).textContent = el.classList.contains('hubmini')
-        ? L(`${n} 人在线`, `${n} online`)
-        : L(`${n} 人在线 · ${rooms} 个房间`, `${n} online · ${rooms} ${rooms === 1 ? 'room' : 'rooms'}`);
+      (el.querySelector('span') as HTMLElement).textContent = L(`${n} 人在线`, `${n} online`);
     });
   }
 
@@ -507,103 +592,264 @@ export class ArenaUi {
   renderRound(g: ArenaGame): void {
     const s = this.session;
     if (s.match.ph === 'lobby') return;
-    if (!this.overlay.dataset.built) {
-      this.overlay.dataset.built = '1';
-      this.overlay.innerHTML = `<div class="hubmini hubcount" hidden aria-label="${L('在线人数', 'Players online')}"><i></i><span></span></div><div class="timer"><b class="hex">5:00</b><span></span><em class="lock" hidden></em></div><div class="board"></div><div class="feed"></div><div class="warm" hidden><span class="wl">🔥 ${L('热身中 · 等好友加入，好友一来自动重新开局', 'Warm-up · a friend joining restarts the round')}</span><span class="ws">🔥 ${L('热身中 · 好友来了自动重开', 'Warm-up · restarts when a friend joins')}</span><button class="btn primary" data-w="invite">📣 ${L('邀请', 'Invite')}</button><button class="btn" data-w="leave">${L('退出热身', 'Leave')}</button></div><div class="center"></div><button class="btn primary revive" hidden>📺 ${L('看广告复活 · 保留 75% 质量', 'Watch an ad: revive with 75% mass')}</button><div class="combo"></div><div class="tags"></div><canvas class="map" width="368" height="368" aria-label="minimap"></canvas><div class="emotes" aria-label="emotes"><button data-e="1" title="1">😂</button><button data-e="3" title="3">👋</button><button data-e="4" title="4">🐷</button><button data-e="6" title="H">📯</button><button class="cam" title="V" aria-label="${L('切换视角', 'Switch camera')}">🎥</button></div>`;
-      this.overlay.querySelectorAll<HTMLButtonElement>('.emotes button[data-e]').forEach((b) => (b.onclick = () => this.onEmote?.(Number(b.dataset.e))));
-      (this.overlay.querySelector('.emotes .cam') as HTMLButtonElement).onclick = () => this.onCamera?.();
-      g.onFeed = (text, tone) => this.feed(text, tone);
-      (this.overlay.querySelector('.revive') as HTMLButtonElement).onclick = () => this.onRevive?.();
-      (this.overlay.querySelector('[data-w="invite"]') as HTMLButtonElement).onclick = () => this.onShare?.();
-      (this.overlay.querySelector('[data-w="leave"]') as HTMLButtonElement).onclick = () => this.session.leaveWarmup();
-      this.updateHubCount();
-    }
+    if (!this.overlay.dataset.built) this.buildOverlay(g);
+    const me = g.local;
+    if (me && me.alive) this.peak = Math.max(this.peak, me.mass);
     (this.overlay.querySelector('.warm') as HTMLElement).hidden = !(s.match.wu && s.isHost() && s.match.ph !== 'results');
     if (s.match.wj && this.joinedNoticeEp !== s.match.ep) {
       this.joinedNoticeEp = s.match.ep;
-      this.notice(L(`${s.match.wj} 加入了！正式开局`, `${s.match.wj} joined! New round`));
+      this.ticker(L(`${s.match.wj} 加入了！正式开局`, `${s.match.wj} joined! New round`), 'bonus');
     }
     (this.overlay.querySelector('.revive') as HTMLElement).hidden = !(this.adsAvailable && g.canRevive());
+    // Timer (fixed-width tabular digits): red glass in the hunt, warm red digits in the last 30 s.
     const left = g.timeLeft(roundSecondsFor(g.city.id));
-    (this.overlay.querySelector('.timer b') as HTMLElement).textContent = `${Math.floor(left / 60)}:${Math.floor(left % 60).toString().padStart(2, '0')}`;
-    const climax = g.climaxTotal();
+    const timer = this.overlay.querySelector('.timer') as HTMLElement;
+    const tb = timer.firstElementChild as HTMLElement;
+    const tt = `${Math.floor(left / 60)}:${Math.floor(left % 60).toString().padStart(2, '0')}`;
+    if (tb.textContent !== tt) tb.textContent = tt;
     const stage = g.hunt?.stage();
-    (this.overlay.querySelector('.timer') as HTMLElement).classList.toggle('hunt', !!stage && stage !== 'grow');
-    (this.overlay.querySelector('.timer span') as HTMLElement).textContent = g.hunt
-      ? `${L(g.city.nameZh, g.city.name)} · ${stage === 'grow' ? L('🎃 距离下半场', '🎃 Hunt starts in') : stage === 'chase' ? L('👻 活下去！', '👻 Survive!') : L('👻 它们来了……', '👻 They are coming…')}`
-      : `${L(g.city.nameZh, g.city.name)} · ${L(g.city.climaxNameZh, g.city.climaxName.replace(/^the /, ''))} ${climax - g.climaxLeft()}/${climax}`;
-    // Landmark lock cue: countdown while it is solid, then a short "open" highlight.
-    const lock = this.overlay.querySelector('.timer .lock') as HTMLElement;
-    const opensIn = A.landmarkOpenSeconds - g.matchTime;
-    const lmName = L(g.city.climaxNameZh, 'Landmark');
-    if (climax > 0 && g.climaxLeft() > 0 && opensIn > 0) {
-      lock.hidden = false;
-      lock.classList.remove('open');
-      const t = `${Math.floor(Math.ceil(opensIn) / 60)}:${(Math.ceil(opensIn) % 60).toString().padStart(2, '0')}`;
-      lock.textContent = L(`🔒 ${lmName} ${t} 后开放`, `🔒 ${lmName} opens in ${t}`);
-    } else if (climax > 0 && g.climaxLeft() > 0 && opensIn > -8) {
-      lock.hidden = false;
-      if (!lock.classList.contains('open')) {
-        lock.classList.add('open');
-        lock.textContent = L('🔓 可以推倒了!', '🔓 Topple it now!');
-      }
-    } else lock.hidden = true;
-    // Scoreboard.
-    const board = this.overlay.querySelector('.board') as HTMLElement;
-    const hunt = g.hunt && g.hunt.start !== null ? g.hunt : null;
-    if (hunt) {
-      this.renderHuntBoard(g, hunt, board);
-    } else {
-    const rows = [...g.actors].sort((a, b) => (a.eliminated !== b.eliminated ? (a.eliminated ? 1 : -1) : b.mass - a.mass));
-    board.textContent = '';
-    rows.forEach((a, i) => {
-      const r = document.createElement('div');
-      r.className = `row${a === g.local ? ' me' : ''}${a.eliminated ? ' out' : ''}`;
-      r.innerHTML = `<span class="rk">${i + 1}</span><i style="background:#${SLOT_COLORS[a.slot % SLOT_COLORS.length].toString(16).padStart(6, '0')}"></i><span class="nm"></span><span class="hp"></span><span class="ms hex"></span><span class="lv2"></span>`;
-      (r.querySelector('.nm') as HTMLElement).textContent = (i === 0 && !a.eliminated ? '👑 ' : '') + a.name + (a === g.local ? L('（你）', ' (you)') : '');
-      (r.querySelector('.ms') as HTMLElement).textContent = massText(a.mass);
-      (r.querySelector('.hp') as HTMLElement).textContent = a.eliminated ? '' : '♥'.repeat(a.lives);
-      (r.querySelector('.lv2') as HTMLElement).textContent = `${L('吞', 'ate')} ${a.kills} · ${L(a.vehicle.nameZh, a.vehicle.name)}${a.eliminated ? L(' · 出局', ' · out') : !a.alive ? L(' · 重生中', ' · respawning') : ''}`;
-      board.appendChild(r);
-    });
-    }
-    // Centre message.
-    const center = this.overlay.querySelector('.center') as HTMLElement;
-    const me = g.local;
-    if (g.phase === 'countdown') center.innerHTML = `<b>${Math.max(1, Math.ceil(g.countdown))}</b><span>${L('准备', 'GET READY')}</span>`;
-    else if (g.phase === 'playing' && g.matchTime < 1.2) center.innerHTML = `<b>GO</b><span>${L('开吃！', 'EAT!')}</span>`;
-    else if (me && g.hunt?.caught.has(me.id)) center.innerHTML = `<span>${L('被抓住了 · 分数清零 · 观战中（点击切换视角）', 'Caught · score 0 · spectating (tap to switch)')}</span>`;
-    else if (me && me.eliminated) center.innerHTML = `<span>${L(g.hunt && g.hunt.start === null ? '已出局 · 下半场会复活参加大逃杀' : '已出局 · 观战中（点击切换视角）', g.hunt && g.hunt.start === null ? 'Out · you come back for the second-half hunt' : 'Eliminated · spectating (tap to switch)')}</span>`;
-    else if (me && !me.alive && !isFinite(me.respawnAt)) center.innerHTML = `<span>${L('广告播放中…', 'Ad playing…')}</span>`;
-    else if (me && !me.alive) center.innerHTML = `<b>${Math.max(0, me.respawnAt - g.matchTime).toFixed(1)}</b><span>${L('重生中', 'RESPAWNING')}</span>`;
-    else if (!me && s.match.wu) center.innerHTML = `<span>${L('房主正在热身 · 马上为你重新开局…', 'The host is warming up · a new round starts for you now…')}</span>`;
-    else if (!me) center.innerHTML = `<span>${g.phase === 'playing' && !g.hunt?.locked() && (g.hunt ? HW.huntAt : A.roundSeconds) - g.matchTime > A.dropInCutoffSeconds ? L('观战中 · 有空位会自动加入', 'Spectating · you join as soon as a slot frees up') : L('观战中 · 下一局可加入', 'Spectating · join next round')}</span>`;
-    else center.textContent = '';
-    const combo = this.overlay.querySelector('.combo') as HTMLElement;
-    const cu = me && me.alive ? g.catchUp(me) : 1;
-    const parts: string[] = [];
-    if (me && me.combo >= 2 && g.time <= me.comboUntil) parts.push(`${L('连击', 'Combo')} ×${Math.min(A.comboMax, 1 + A.comboStep * (me.combo - 1)).toFixed(1)}`);
-    if (cu > 1.05) parts.push(`<small>${L('追赶加成', 'Catch-up')} +${Math.round((cu - 1) * 100)}%</small>`);
-    if (me && me.alive) {
-      const t = g.matchTime;
-      for (const [until, label] of [[me.speedUntil, L('⚡ 加速', '⚡ Speed')], [me.magnetUntil, L('🧲 强磁', '🧲 Magnet')], [me.shieldUntil, L('🛡 护盾', '🛡 Shield')]] as const) if (t < until) parts.push(`<small class="pw">${label} ${Math.ceil(until - t)}s</small>`);
-    }
-    combo.innerHTML = parts.join('<br>');
+    timer.classList.toggle('hunt', !!stage && stage !== 'grow');
+    timer.classList.toggle('low', g.phase === 'playing' && left <= 30 && (!g.hunt || stage === 'chase'));
+    // Halloween hunt: honking wakes Egg Valley, so 📯 comes out of the fan as its own button.
+    const horn = this.overlay.querySelector('.emotes .horn') as HTMLElement;
+    const hornOut = !!me && me.alive && (stage === 'rise' || stage === 'chase') && !!(this.overlay.querySelector('.emotes .fan') as HTMLElement).hidden;
+    if (horn.hidden === hornOut) horn.hidden = !hornOut;
+    this.renderStatusChip(g);
+    this.renderBoard(g);
+    this.renderCenter(g);
+    this.renderTransient(g);
     this.renderTags(g);
-    if (performance.now() - this.mapAt > 90) {
+    // The minimap is desktop-only (hidden on touch): never draw it when it is not shown.
+    const map = this.overlay.querySelector('canvas.map') as HTMLCanvasElement | null;
+    if (map && map.offsetParent !== null && performance.now() - this.mapAt > 90) {
       this.mapAt = performance.now();
       this.renderMap(g);
     }
   }
 
-  /** North-up minimap: standing structures, landmark parts, golden crates and every machine. */
+  private buildOverlay(g: ArenaGame): void {
+    this.overlay.dataset.built = '1';
+    const fan = FAN.map((id, i) => `<button data-e="${id}" style="--i:${i}" title="${id === 6 ? 'H' : id}" aria-label="${id === 6 ? L('喇叭', 'Horn') : EMOTES[id]}">${EMOTES[id]}</button>`).join('');
+    this.overlay.innerHTML = `${this.onMenu ? `<button class="menu glass" aria-label="${L('暂停 / 离开', 'Pause / leave')}">❚❚</button>` : ''}
+      <div class="topc"><div class="timer glass"><b class="hex">5:00</b></div><div class="warm" hidden><button>🔥 ${L('热身中 · <b>点这里邀请好友</b>', 'Warm-up · <b>tap to invite friends</b>')}</button></div><div class="lm glass" hidden></div><div class="ticker" aria-live="polite"></div></div>
+      <div class="board"><div class="rank glass"><b class="hex">#1</b><span>/ 4</span></div><div class="top3"></div></div>
+      <div class="pw"></div><div class="center"></div><button class="btn primary revive" hidden>📺 ${L('看广告复活 · 保留 75% 质量', 'Watch an ad: revive with 75% mass')}</button>
+      <div class="tags"></div><canvas class="map glass" width="300" height="300" aria-label="minimap"></canvas>
+      <div class="emotes" aria-label="${L('表情', 'Emotes')}"><button class="horn" data-e="6" title="H" aria-label="${L('喇叭', 'Horn')}" hidden>📯</button><div class="fan" hidden>${fan}<button class="cam" style="--i:6" title="V" aria-label="${L('切换视角', 'Switch camera')}">🎥</button></div><button class="emo glass" aria-expanded="false" aria-label="${L('表情', 'Emotes')}">😀</button></div>`;
+    const send = (id: number) => {
+      this.onEmote?.(id);
+      this.setFan(false);
+    };
+    this.overlay.querySelectorAll<HTMLButtonElement>('.emotes button[data-e]').forEach((b) => (b.onclick = () => send(Number(b.dataset.e))));
+    (this.overlay.querySelector('.emotes .cam') as HTMLButtonElement).onclick = () => {
+      this.onCamera?.();
+      this.setFan(false);
+    };
+    (this.overlay.querySelector('.emotes .emo') as HTMLButtonElement).onclick = () => this.setFan(this.overlay.querySelector('.emotes .fan')?.hasAttribute('hidden') ?? false);
+    (this.overlay.querySelector('.menu') as HTMLButtonElement | null)?.addEventListener('click', () => {
+      this.setFan(false);
+      this.onMenu?.();
+    });
+    g.onFeed = (text, tone) => this.feed(text, tone);
+    (this.overlay.querySelector('.revive') as HTMLButtonElement).onclick = () => this.onRevive?.();
+    (this.overlay.querySelector('.warm button') as HTMLButtonElement).onclick = () => this.onShare?.();
+  }
+
+  /** Open / close the emote fan (auto-closes after a few seconds untouched). */
+  private setFan(open: boolean): void {
+    const fan = this.overlay.querySelector('.emotes .fan') as HTMLElement | null;
+    if (!fan || fan.hidden === !open) return;
+    fan.hidden = !open;
+    (this.overlay.querySelector('.emotes .emo') as HTMLElement).setAttribute('aria-expanded', String(open));
+    window.clearTimeout(this.fanTimer);
+    if (open) this.fanTimer = window.setTimeout(() => this.setFan(false), 5000);
+  }
+
+  /**
+   * One small chip under the timer, only when it matters: the Halloween stage (it explains what the
+   * timer counts to); otherwise the landmark — opening soon, just opened, a piece fell, or I am near it.
+   */
+  private renderStatusChip(g: ArenaGame): void {
+    const chip = this.overlay.querySelector('.lm') as HTMLElement;
+    let text = '';
+    let cls = '';
+    const stage = g.hunt?.stage();
+    if (g.hunt && g.phase === 'playing') {
+      text = stage === 'grow' ? L('🎃 距下半场', '🎃 Hunt starts in') : stage === 'chase' ? L('👻 活下去！', '👻 Survive!') : L('👻 它们来了……', '👻 They are coming…');
+      cls = stage === 'grow' ? '' : 'hunt';
+    } else {
+      const total = g.climaxTotal();
+      const leftN = g.climaxLeft();
+      const name = L(g.city.climaxNameZh, g.city.climaxName.replace(/^the /, ''));
+      const opensIn = A.landmarkOpenSeconds - g.matchTime;
+      if (leftN !== this.lmLeft) {
+        if (this.lmLeft >= 0) this.lmChangedAt = g.matchTime;
+        this.lmLeft = leftN;
+      }
+      if (total > 0 && leftN > 0 && g.phase === 'playing') {
+        if (opensIn > 0 && opensIn <= 20) {
+          const t = Math.ceil(opensIn);
+          text = L(`🔒 ${name} ${Math.floor(t / 60)}:${(t % 60).toString().padStart(2, '0')} 后开放`, `🔒 ${name} opens in ${Math.floor(t / 60)}:${(t % 60).toString().padStart(2, '0')}`);
+        } else if (opensIn <= 0 && opensIn > -8) {
+          text = L(`🔓 ${name} 可以推倒了!`, `🔓 Topple ${name}!`);
+          cls = 'open';
+        } else if (opensIn <= 0 && (g.matchTime - this.lmChangedAt < 4 || this.nearLandmark(g))) {
+          text = `🏛 ${name} ${total - leftN}/${total}`;
+        }
+      }
+    }
+    const key = `${cls}|${text}`;
+    if (key === this.lmKey) return;
+    // An "open" chip keeps its pulse class while only the text would change.
+    this.lmKey = key;
+    chip.hidden = !text;
+    chip.textContent = text;
+    chip.className = `lm glass${cls ? ` ${cls}` : ''}`;
+  }
+
+  /** Is the local machine near a standing landmark piece? (checked twice a second) */
+  private nearLandmark(g: ArenaGame): boolean {
+    if (g.matchTime - this.lmNearAt < 0.5) return this.lmNear;
+    this.lmNearAt = g.matchTime;
+    if (this.lmFor !== g) {
+      this.lmFor = g;
+      this.lmParts = g.world.objects.filter((o) => o.def.climax);
+    }
+    const me = g.local;
+    this.lmNear = !!me && me.alive && (this.lmParts ?? []).some((o) => o.state !== 'absorbed' && Math.hypot(o.x - me.x, o.z - me.z) < 30 + me.diameter * 4);
+    return this.lmNear;
+  }
+
+  /** Top-right: "#n / N" and the top 3 (my row highlighted, or appended when I am not in it). */
+  private renderBoard(g: ArenaGame): void {
+    const hunt = g.hunt && g.hunt.start !== null ? g.hunt : null;
+    type R = { id: string; rank: number; name: string; slot: number; mass: number; out: boolean; icon: string };
+    let rows: R[];
+    if (hunt) {
+      rows = [];
+      for (const st of g.standings()) {
+        const a = g.byId.get(st.id);
+        if (!a) continue;
+        const caught = hunt.caught.has(a.id);
+        rows.push({ id: a.id, rank: st.rank, name: a.name, slot: a.slot, mass: st.mass, out: caught || !!a.left, icon: caught ? '👻 ' : hunt.egg.stealthed(a) ? '🍳 ' : '' });
+      }
+    } else {
+      rows = [...g.actors]
+        .sort((a, b) => (a.eliminated !== b.eliminated ? (a.eliminated ? 1 : -1) : b.mass - a.mass))
+        .map((a, i) => ({ id: a.id, rank: i + 1, name: a.name, slot: a.slot, mass: a.mass, out: a.eliminated, icon: '' }));
+    }
+    const meId = g.local?.id ?? null;
+    const shown = rows.slice(0, 3);
+    const mine = rows.find((r) => r.id === meId);
+    if (mine && !shown.includes(mine)) shown.push(mine);
+    const key = `${rows.length}|${shown.map((r) => `${r.id}:${r.rank}:${r.icon}:${r.out ? 1 : 0}:${massText(r.mass)}`).join(',')}|${mine?.rank ?? 0}`;
+    if (key === this.boardKey) return;
+    this.boardKey = key;
+    const rank = this.overlay.querySelector('.board .rank') as HTMLElement;
+    rank.hidden = !mine;
+    rank.classList.toggle('first', mine?.rank === 1);
+    (rank.querySelector('b') as HTMLElement).textContent = `#${mine?.rank ?? '–'}`;
+    (rank.querySelector('span') as HTMLElement).textContent = `/ ${rows.length}`;
+    const list = this.overlay.querySelector('.board .top3') as HTMLElement;
+    list.textContent = '';
+    shown.forEach((r, i) => {
+      const d = document.createElement('div');
+      d.className = `row${r.id === meId ? ' me' : ''}${r.out ? ' out' : ''}${i === 3 ? ' gap' : ''}`;
+      d.innerHTML = `<span class="rk">${r.rank}</span><i style="background:${slotColor(r.slot)}"></i><span class="nm"></span><span class="ms"></span>`;
+      (d.querySelector('.nm') as HTMLElement).textContent = r.icon + (r.id === meId ? L('你', 'You') : r.name);
+      const [num, unit] = massParts(r.mass);
+      const ms = d.querySelector('.ms') as HTMLElement;
+      ms.textContent = num;
+      ms.appendChild(Object.assign(document.createElement('small'), { textContent: unit }));
+      list.appendChild(d);
+    });
+  }
+
+  /** Centre: countdown, GO, respawn timer, and the spectating / caught / out messages (glass pills). */
+  private renderCenter(g: ArenaGame): void {
+    const s = this.session;
+    const me = g.local;
+    let html = '';
+    const msg = (t: string, bad = false) => `<span class="msg glass${bad ? ' bad' : ''}">${t}</span>`;
+    if (g.phase === 'countdown') html = `<b>${Math.max(1, Math.ceil(g.countdown))}</b><span>${L('准备', 'GET READY')}</span>`;
+    else if (g.phase === 'playing' && g.matchTime < 1.2) html = `<b>GO</b><span>${L('开吃！', 'EAT!')}</span>`;
+    else if (me && g.hunt?.caught.has(me.id)) html = msg(L('👻 被抓住了 · 分数清零 · 点屏幕切换观战', '👻 Caught · score 0 · tap to switch view'), true);
+    else if (me && me.eliminated) html = msg(g.hunt && g.hunt.start === null ? L('已出局 · 下半场会复活参加大逃杀', 'Out · you come back for the second-half hunt') : L('已出局 · 点屏幕切换观战', 'Eliminated · tap to switch view'));
+    else if (me && !me.alive && !isFinite(me.respawnAt)) html = msg(L('广告播放中…', 'Ad playing…'));
+    else if (me && !me.alive) html = `<b>${Math.max(0, me.respawnAt - g.matchTime).toFixed(1)}</b><span>${L('重生中', 'RESPAWNING')}</span>`;
+    else if (!me && s.match.wu) html = msg(L('房主正在热身 · 马上为你重新开局…', 'The host is warming up · a new round starts for you now…'));
+    else if (!me) html = msg(g.phase === 'playing' && !g.hunt?.locked() && (g.hunt ? HW.huntAt : A.roundSeconds) - g.matchTime > A.dropInCutoffSeconds ? L('观战中 · 有空位会自动加入', 'Spectating · you join as soon as a slot frees up') : L('观战中 · 下一局可加入', 'Spectating · join next round'));
+    if (html === this.centerKey) return;
+    this.centerKey = html;
+    (this.overlay.querySelector('.center') as HTMLElement).innerHTML = html;
+  }
+
+  /** Power-up timers (status chips under the growth cluster) and the transient combo / catch-up lines. */
+  private renderTransient(g: ArenaGame): void {
+    const me = g.local;
+    const chips: string[] = [];
+    if (me && me.alive) {
+      const t = g.matchTime;
+      for (const [until, label] of [[me.speedUntil, '⚡'], [me.magnetUntil, '🧲'], [me.shieldUntil, '🛡']] as const) if (t < until) chips.push(`${label} ${Math.ceil(until - t)}s`);
+    }
+    const pwKey = chips.join('|');
+    if (pwKey !== this.pwKey) {
+      this.pwKey = pwKey;
+      const pw = this.overlay.querySelector('.pw') as HTMLElement;
+      pw.innerHTML = chips.map((c) => `<span class="glass">${c}</span>`).join('');
+    }
+    if (!me || !me.alive) {
+      this.lastCombo = 0;
+      return;
+    }
+    const comboOn = me.combo >= 2 && g.time <= me.comboUntil;
+    if (comboOn && me.combo > this.lastCombo) this.ticker(`${L('连击', 'Combo')} ×${Math.min(A.comboMax, 1 + A.comboStep * (me.combo - 1)).toFixed(1)}`, 'combo');
+    this.lastCombo = comboOn ? me.combo : 0;
+    // Catch-up: announce when it first kicks in or steps up by 10 %, at most every 12 s.
+    const cu = g.catchUp(me);
+    const bracket = cu > 1.05 ? Math.max(1, Math.round((cu - 1) * 10)) : 0;
+    if (bracket > this.cuBracket && g.matchTime - this.cuAt > 12) {
+      this.cuAt = g.matchTime;
+      this.ticker(`${L('追赶加成', 'Catch-up bonus')} +${Math.round((cu - 1) * 100)}%`, 'up');
+    }
+    if (bracket === 0 || g.matchTime - this.cuAt > 12) this.cuBracket = bracket;
+  }
+
+  /**
+   * The one transient event line (centre-top, under the timer): kill feed, bonuses, combo, catch-up,
+   * notices. One line at a time; a fresh important line is not replaced by a lesser one.
+   */
+  private ticker(text: string, tone: string): void {
+    const el = this.overlay.querySelector('.ticker') as HTMLElement | null;
+    if (!el) return;
+    const now = performance.now();
+    const rank = TONE_RANK[tone] ?? 0;
+    if (now - this.tickerAt < 1400 && rank < this.tickerRank) return;
+    this.tickerAt = now;
+    this.tickerRank = rank;
+    el.textContent = text;
+    el.className = `ticker ${tone}`;
+    this.tickerAnim?.cancel();
+    this.tickerAnim = el.animate(
+      [
+        { opacity: 0, transform: 'translateY(-6px) scale(.94)' },
+        { opacity: 1, transform: 'translateY(0) scale(1.04)', offset: 0.07 },
+        { opacity: 1, transform: 'none', offset: 0.14 },
+        { opacity: 1, transform: 'none', offset: 0.82 },
+        { opacity: 0, transform: 'none' },
+      ],
+      { duration: 2800, easing: 'ease-out', fill: 'forwards' },
+    );
+  }
+
+  /** North-up minimap (desktop): standing structures, landmark parts, golden crates and every machine. */
   private renderMap(g: ArenaGame): void {
     const cv = this.overlay.querySelector('canvas.map') as HTMLCanvasElement | null;
     const ctx = cv?.getContext('2d');
     if (!cv || !ctx) return;
     const b = g.city.bounds;
     const W = cv.width;
-    const pad = 14;
+    const pad = 12;
     const k = (W - pad * 2) / Math.max(b.maxX - b.minX, b.maxZ - b.minZ);
     const mx = (x: number) => pad + (x - b.minX) * k;
     const mz = (z: number) => pad + (z - b.minZ) * k;
@@ -636,7 +882,7 @@ export class ArenaUi {
       const x = mx(a.x);
       const z = mz(a.z);
       const r = Math.max(4, (a.diameter / 2) * k);
-      ctx.fillStyle = `#${SLOT_COLORS[a.slot % SLOT_COLORS.length].toString(16).padStart(6, '0')}`;
+      ctx.fillStyle = slotColor(a.slot);
       ctx.beginPath();
       ctx.arc(x, z, r, 0, Math.PI * 2);
       ctx.fill();
@@ -679,25 +925,35 @@ export class ArenaUi {
     }
   }
 
-  /** Halloween, once the scores are locked: locked score, running / caught. */
-  private renderHuntBoard(g: ArenaGame, h: NonNullable<ArenaGame['hunt']>, board: HTMLElement): void {
-    board.textContent = '';
-    for (const st of g.standings()) {
-      const a = g.byId.get(st.id);
-      if (!a) continue;
-      const caught = h.caught.has(a.id);
-      const r = document.createElement('div');
-      r.className = `row${a === g.local ? ' me' : ''}${caught || a.left ? ' out' : ''}`;
-      r.innerHTML = `<span class="rk">${st.rank}</span><i style="background:#${SLOT_COLORS[a.slot % SLOT_COLORS.length].toString(16).padStart(6, '0')}"></i><span class="nm"></span><span class="hp"></span><span class="ms hex"></span><span class="lv2"></span>`;
-      (r.querySelector('.nm') as HTMLElement).textContent = (st.rank === 1 && !caught ? '👑 ' : '') + a.name + (a === g.local ? L('（你）', ' (you)') : '');
-      (r.querySelector('.ms') as HTMLElement).textContent = massText(st.mass);
-      (r.querySelector('.hp') as HTMLElement).textContent = caught ? '👻' : a.left ? '' : h.egg.stealthed(a) ? '🍳' : '🏃';
-      (r.querySelector('.lv2') as HTMLElement).textContent = caught ? L('被抓 · 0 分', 'caught · 0') : a.left ? L('离开了', 'left') : L('锁定分数 · 还在逃', 'score locked · running');
-      board.appendChild(r);
-    }
+  /**
+   * Pins an off-screen tag to the left or right edge (inside the safe area), at the height the target
+   * is in, clamped to the band between the top HUD and the thumb controls. `v` is the projected point.
+   */
+  private pinToEdge(tag: HTMLElement, v: THREE.Vector3): 'l' | 'r' {
+    const behind = v.z > 1;
+    const ex = behind ? -v.x : v.x;
+    const ey = behind ? -v.y : v.y;
+    const side = ex >= 0 ? 'r' : 'l';
+    let y = Math.min(0.68, Math.max(0.3, (1 - Math.max(-1, Math.min(1, ey))) / 2)) * innerHeight;
+    // Pills on the same edge never stack on top of each other: push the later one down a row.
+    const used = this.edgeUsed[side];
+    for (let i = 0; i < 4 && used.some((u) => Math.abs(u - y) < 28); i++) y += 28;
+    used.push(y);
+    tag.classList.add('edge');
+    tag.classList.toggle('l', side === 'l');
+    tag.classList.toggle('r', side === 'r');
+    tag.style.top = `${y}px`;
+    return side;
+  }
+  private edgeUsed: { l: number[]; r: number[] } = { l: [], r: [] };
+
+  private onScreenTag(tag: HTMLElement, x: number, y: number): void {
+    tag.classList.remove('edge', 'l', 'r');
+    tag.style.left = `${x}px`;
+    tag.style.top = `${y}px`;
   }
 
-  /** Halloween: each villain's name over its head; off screen, an edge arrow when it is close. */
+  /** Halloween: each villain's name over its head; off screen, an edge pill when it is close. */
   private renderHunterTags(g: ArenaGame, host: HTMLElement, v: THREE.Vector3): void {
     const st = g.hunt?.stage();
     const on = !!g.hunt && (st === 'rise' || st === 'chase');
@@ -718,26 +974,14 @@ export class ArenaUi {
       tag.hidden = !on || (!onScreen && dist > 45);
       if (tag.hidden) return;
       if (onScreen) {
-        tag.classList.remove('edge');
-        tag.style.transform = '';
         tag.textContent = `☠ BOSS · ${L(zh, en)}`;
         // Keep the whole label on screen when the boss stands near the edge.
+        // A boss is a threat: its label stays, but below the top HUD band (bosses at the horizon).
         const half = tag.offsetWidth / 2 + 4;
-        tag.style.left = `${Math.min(innerWidth - half, Math.max(half, ((v.x + 1) / 2) * innerWidth))}px`;
-        tag.style.top = `${((1 - v.y) / 2) * innerHeight}px`;
+        this.onScreenTag(tag, Math.min(innerWidth - half, Math.max(half, ((v.x + 1) / 2) * innerWidth)), Math.max(Math.max(96, innerHeight * 0.2) + 24 + i * 22, ((1 - v.y) / 2) * innerHeight));
       } else {
-        let ex = v.z > 1 ? -v.x : v.x;
-        let ey = v.z > 1 ? -v.y : v.y;
-        const m = Math.max(Math.abs(ex), Math.abs(ey)) || 1;
-        ex = (ex / m) * 0.9;
-        ey = (ey / m) * 0.84;
-        if (ex > 0.6) ey = Math.max(ey, -0.2);
-        const arrow = Math.abs(ex) > Math.abs(ey) ? (ex > 0 ? '▶' : '◀') : ey > 0 ? '▲' : '▼';
-        tag.classList.add('edge');
-        tag.textContent = `${arrow} ☠ BOSS · ${L(zh, en)} · ${Math.round(dist)} m`;
-        tag.style.left = `${((ex + 1) / 2) * innerWidth}px`;
-        tag.style.top = `${((1 - ey) / 2) * innerHeight + 12}px`;
-        tag.style.transform = ex < -0.6 ? 'translate(0, -50%)' : ex > 0.6 ? 'translate(-100%, -50%)' : 'translate(-50%, -50%)';
+        const side = this.pinToEdge(tag, v);
+        tag.textContent = side === 'l' ? `‹ ☠ ${L(zh, en)} · ${Math.round(dist)} m` : `☠ ${L(zh, en)} · ${Math.round(dist)} m ›`;
       }
     });
   }
@@ -745,28 +989,45 @@ export class ArenaUi {
   private renderTags(g: ArenaGame): void {
     const host = this.overlay.querySelector('.tags') as HTMLElement;
     const v = new THREE.Vector3();
+    this.edgeUsed = { l: [], r: [] };
     this.renderHunterTags(g, host, v);
     // Machines that left the roster (drop-in replaced them) lose their tag.
     for (const [id, tag] of this.tags) if (!g.byId.has(id) && !id.startsWith('hunter-')) (tag.remove(), this.tags.delete(id));
+    const me = g.local && g.local.alive ? g.local : null;
+    // Off-screen indicators: only the two nearest rivals.
+    const off: { id: string; d: number }[] = [];
+    const proj = new Map<string, { x: number; y: number; z: number }>();
+    for (const a of g.actors) {
+      v.set(a.x, a.diameter * 1.25 + 0.3, a.z).project(g.camera);
+      proj.set(a.id, { x: v.x, y: v.y, z: v.z });
+      const onScreen = v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1;
+      if (!onScreen && me && a !== me && a.alive) off.push({ id: a.id, d: Math.hypot(a.x - me.x, a.z - me.z) });
+    }
+    const nearest = new Set(off.sort((p, q) => p.d - q.d).slice(0, 2).map((o) => o.id));
+    const topBand = Math.max(96, innerHeight * 0.2);
+    const cs = getComputedStyle(this.el);
+    const safeL = parseFloat(cs.getPropertyValue('padding-left')) || 0;
+    const safeR = parseFloat(cs.getPropertyValue('padding-right')) || 0;
     for (const a of g.actors) {
       let tag = this.tags.get(a.id);
       if (!tag) {
         tag = document.createElement('div');
         tag.className = 'tag';
-        tag.style.borderBottom = `2px solid #${SLOT_COLORS[a.slot % SLOT_COLORS.length].toString(16).padStart(6, '0')}`;
         host.appendChild(tag);
         this.tags.set(a.id, tag);
       }
-      v.set(a.x, a.diameter * 1.25 + 0.3, a.z).project(g.camera);
+      const p = proj.get(a.id)!;
       const saying = g.time < a.sayUntil && !!a.say;
-      const show = a.alive && (a !== g.local || saying);
+      const onScreen = p.z < 1 && Math.abs(p.x) < 1 && Math.abs(p.y) < 1;
+      // On-screen labels never sit under the top HUD band (distant rivals near the horizon).
+      const clearOfHud = ((1 - p.y) / 2) * innerHeight > topBand + 20;
+      const show = a.alive && (a === g.local ? saying && onScreen : (onScreen && clearOfHud) || nearest.has(a.id));
       tag.hidden = !show;
       if (!show) continue;
-      const danger = g.local && g.local.alive ? (g.canEat(a, g.local) ? ' ⚠' : g.canEat(g.local, a) ? ' ✓' : '') : '';
-      const onScreen = v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1;
+      const danger = me ? (g.canEat(a, me) ? ' ⚠' : g.canEat(me, a) ? ' ✓' : '') : '';
       if (onScreen) {
-        tag.classList.remove('edge');
-        tag.style.transform = '';
+        tag.style.background = '';
+        tag.style.borderBottom = `2px solid ${slotColor(a.slot)}`;
         tag.textContent = a === g.local ? '' : `${a.name} · ${massText(a.mass)}${danger}`;
         tag.classList.toggle('me', a === g.local);
         if (saying) {
@@ -775,87 +1036,97 @@ export class ArenaUi {
           b.textContent = a.say;
           tag.prepend(b);
         }
-        tag.style.left = `${((v.x + 1) / 2) * innerWidth}px`;
-        tag.style.top = `${((1 - v.y) / 2) * innerHeight}px`;
+        // Keep the whole label on screen (inside the side safe areas) when the machine is near an edge.
+        const half = tag.offsetWidth / 2 + 4;
+        this.onScreenTag(tag, Math.min(innerWidth - half - safeR, Math.max(half + safeL, ((p.x + 1) / 2) * innerWidth)), ((1 - p.y) / 2) * innerHeight);
       } else {
-        // Off screen: pin to the edge, pointing the way.
-        let ex = v.z > 1 ? -v.x : v.x;
-        let ey = v.z > 1 ? -v.y : v.y;
-        const m = Math.max(Math.abs(ex), Math.abs(ey)) || 1;
-        ex = (ex / m) * 0.9;
-        ey = (ey / m) * 0.84;
-        if (ex > 0.6) ey = Math.max(ey, -0.2); // keep clear of the minimap (bottom-right)
-        const arrow = Math.abs(ex) > Math.abs(ey) ? (ex > 0 ? '▶' : '◀') : ey > 0 ? '▲' : '▼';
-        const dist = g.local ? Math.round(Math.hypot(a.x - g.local.x, a.z - g.local.z)) : 0;
-        tag.classList.add('edge');
-        tag.textContent = `${arrow} ${a.name}${danger} · ${dist} m`;
-        tag.style.left = `${((ex + 1) / 2) * innerWidth}px`;
-        tag.style.top = `${((1 - ey) / 2) * innerHeight + 12}px`;
-        tag.style.transform = ex < -0.6 ? 'translate(0, -50%)' : ex > 0.6 ? 'translate(-100%, -50%)' : 'translate(-50%, -50%)';
+        // Off screen: a pill in the rival's colour on the side it is on.
+        v.set(p.x, p.y, p.z);
+        tag.classList.remove('me');
+        tag.style.background = slotColor(a.slot);
+        tag.style.borderBottom = '';
+        const side = this.pinToEdge(tag, v);
+        tag.textContent = side === 'l' ? `‹ ${a.name}${danger}` : `${a.name}${danger} ›`;
       }
     }
   }
 
   private feed(text: string, tone: 'kill' | 'info' | 'bonus' | 'bad'): void {
-    const f = this.overlay.querySelector('.feed') as HTMLElement | null;
-    if (!f) return;
     const now = performance.now();
     if (tone === 'info' && now - this.lastFeedAt < 400) return;
     this.lastFeedAt = now;
-    const d = document.createElement('div');
-    d.className = tone;
-    d.textContent = text;
-    f.prepend(d);
-    while (f.children.length > 5) f.lastElementChild!.remove();
-    setTimeout(() => d.remove(), 5200);
+    this.ticker(text, tone);
   }
 
   // ── Results ───────────────────────────────────────────────────────────────
   showResults(standings: Standing[], localId: string | null, earned: { coins: number; unlocked: string | null }): void {
+    const s = this.session;
     const champ = standings[0];
+    const mine = localId ? standings.find((x) => x.id === localId) : undefined;
+    const hunt = isHalloween(s.match.city ?? s.city);
+    const host = s.isHost();
+    const homeAction = this.onHub ? 'home' : host ? 'lobby' : '';
+    const homeLabel = this.onHub ? L('主页', 'Home') : L('大厅', 'Lobby');
     this.results.hidden = false;
-    this.results.innerHTML = `<div class="card"><h2>👑 ${L('冠军', 'Champion')}</h2><div class="who"></div>
-      <table><thead><tr><th>#</th><th>${L('玩家', 'Player')}</th><th>${L('质量', 'Mass')}</th><th>${L('吞噬', 'Eats')}</th><th>${L('被吞', 'Eaten')}</th><th>${L('物件', 'Items')}</th></tr></thead><tbody></tbody></table>
-      <div class="awards"></div><div class="earn"></div><div class="actions">${this.session.isHost() ? `<button class="btn primary" data-a="again">${L('再来一局', 'Rematch')}</button><button class="btn" data-a="lobby">${L('返回大厅', 'Lobby')}</button>` : `<span class="chip">${L('等待房主：再来一局或返回大厅…', 'Waiting for the host…')}</span>`}</div></div>`;
-    (this.results.querySelector('.who') as HTMLElement).textContent = champ ? `${champ.name} · ${massText(champ.mass)}` : '';
-    const tb = this.results.querySelector('tbody') as HTMLElement;
-    for (const s of standings) {
-      const tr = document.createElement('tr');
-      if (s.id === localId) tr.className = 'me';
-      for (const v of [String(s.rank), s.name + (s.alive ? '' : L(' · 出局', ' · out')), massText(s.mass), String(s.kills), String(s.deaths), String(s.objects)]) {
-        const td = document.createElement('td');
-        td.textContent = v;
-        tr.appendChild(td);
-      }
-      tb.appendChild(tr);
+    const rankNo = mine?.rank ?? 0;
+    const tiles = mine
+      ? [
+          { v: hunt ? massText(mine.mass) : massText(Math.max(this.peak, mine.mass)), k: hunt ? L('分数', 'Score') : L('最大质量', 'Best mass'), c: '' },
+          { v: String(mine.kills), k: L('吞掉对手', 'Rivals eaten'), c: '' },
+          { v: `+${earned.coins}`, k: L('金币', 'Coins'), c: 'coins' },
+        ]
+      : [];
+    this.results.innerHTML = `<div class="card" role="dialog" aria-label="${L('结算', 'Results')}">
+      <div class="hero">
+        <div class="rankbig"><b class="hex">${mine ? `#${rankNo}` : '👑'}</b><span></span></div>
+        ${tiles.length ? `<div class="tiles">${tiles.map((t, i) => `<div class="tile glass" style="--i:${i}"><b class="${t.c}">${t.v}</b><span>${t.k}</span></div>`).join('')}</div>` : ''}
+      </div>
+      <div class="line"></div>
+      <div class="acts">${host ? `<button class="btn primary" data-a="again">${L('再来一局', 'Play again')}</button>` : `<span class="chip">${L('等待房主开下一局…', 'Waiting for the host…')}</span>`}</div>
+    </div>`;
+    const label = this.results.querySelector('.rankbig span') as HTMLElement;
+    label.textContent = mine ? L(ORD_ZH[rankNo - 1] ?? `第 ${rankNo} 名`, ORD_EN[rankNo - 1] ?? `#${rankNo}`) : champ ? champ.name : '';
+    // One context line: who won (when it was not me), or that I am spectating; a new level unlock.
+    const line = this.results.querySelector('.line') as HTMLElement;
+    if (!mine) line.textContent = L('观战中', 'Spectating');
+    else if (champ && champ.id !== localId) {
+      line.append(`👑 ${L('冠军', 'Winner')} `, Object.assign(document.createElement('b'), { textContent: champ.name }), ` · ${massText(champ.mass)}`);
     }
-    const aw = this.results.querySelector('.awards') as HTMLElement;
-    for (const x of awards(standings)) {
-      const d = document.createElement('div');
-      d.append(Object.assign(document.createElement('b'), { textContent: x.name }), ` · ${x.title}`);
-      aw.appendChild(d);
-    }
-    (this.results.querySelector('.earn') as HTMLElement).innerHTML = localId && standings.some((s) => s.id === localId) ? `${L('获得', 'Earned')} <span class="coins">◎ ${earned.coins}</span> ${L('金币', 'coins')}${earned.unlocked ? ` · ${L('解锁新关卡', 'New level unlocked')}: <b>${earned.unlocked}</b>` : ''}` : L('观战中', 'Spectating');
+    if (earned.unlocked) line.append(`${line.textContent ? ' · ' : ''}🔓 ${L('解锁新关卡', 'New level unlocked')}: `, Object.assign(document.createElement('b'), { textContent: earned.unlocked }));
+    line.hidden = !line.textContent;
+    const acts = this.results.querySelector('.acts') as HTMLElement;
     if (this.adsAvailable && earned.coins > 0 && this.onDoubleCoins) {
-      const dbl = Object.assign(document.createElement('button'), { className: 'btn primary', textContent: `📺 ${L('看广告金币翻倍', 'Watch an ad: double coins')}` });
+      const dbl = Object.assign(document.createElement('button'), { className: 'btn', textContent: `📺 ${L('金币翻倍', 'Double coins')}` });
       dbl.onclick = async () => {
         dbl.disabled = true;
         const ok = await this.onDoubleCoins!(earned.coins);
         dbl.textContent = ok ? `✓ +${earned.coins}` : L('广告暂不可用', 'No ad available');
       };
-      (this.results.querySelector('.earn') as HTMLElement).appendChild(dbl);
+      acts.appendChild(dbl);
     }
-    const share = Object.assign(document.createElement('button'), { className: 'btn', textContent: `📣 ${L('分享 / 邀请好友', 'Share / invite')}` });
+    const share = Object.assign(document.createElement('button'), { className: 'btn glass', textContent: L('分享', 'Share') });
+    share.dataset.a = 'share';
     share.onclick = () => this.onShare?.();
-    (this.results.querySelector('.actions') as HTMLElement).appendChild(share);
-    const b = this.results.querySelector('[data-a="lobby"]') as HTMLButtonElement | null;
-    if (b) b.onclick = () => this.session.toLobby();
+    acts.appendChild(share);
+    if (homeAction) {
+      const home = Object.assign(document.createElement('button'), { className: 'btn glass', textContent: homeLabel });
+      home.dataset.a = homeAction;
+      home.onclick = () => (this.onHub ? this.onHub() : this.session.toLobby());
+      acts.appendChild(home);
+    }
     const again = this.results.querySelector('[data-a="again"]') as HTMLButtonElement | null;
-    if (again) again.onclick = () => this.session.rematch();
+    if (again) {
+      again.onclick = () => this.session.rematch();
+      if (matchMedia('(pointer: fine)').matches) again.focus({ preventScroll: true });
+    }
   }
 
-  /** A short message over whatever screen is up (gift unlocks and similar). */
+  /** A short message over whatever screen is up (gift unlocks and similar); in a round, the event line. */
   notice(text: string): void {
+    if (!this.overlay.hidden && this.overlay.dataset.built && this.results.hidden) {
+      this.ticker(text, 'bonus');
+      return;
+    }
     const n = document.createElement('div');
     n.className = 'notice';
     n.textContent = text;
@@ -871,6 +1142,23 @@ export class ArenaUi {
     this.overlay.dataset.built = '';
     this.overlay.innerHTML = '';
     this.tags.clear();
+    window.clearTimeout(this.fanTimer);
+    this.tickerAnim = null;
+    this.tickerRank = -1;
+    this.lastCombo = 0;
+    this.cuBracket = 0;
+    this.cuAt = -1e9;
+    this.boardKey = '';
+    this.lmKey = '';
+    this.lmLeft = -1;
+    this.lmChangedAt = -1e9;
+    this.lmNear = false;
+    this.lmNearAt = -1e9;
+    this.lmParts = null;
+    this.lmFor = null;
+    this.pwKey = '';
+    this.centerKey = '';
+    this.peak = 0;
   }
 
   dispose(): void {
@@ -878,8 +1166,14 @@ export class ArenaUi {
   }
 }
 
+/** Mass as [number, unit]: kg below 10 t (1 decimal under 100 kg), tonnes above. */
+function massParts(kg: number): [string, string] {
+  if (kg < 100) return [kg.toFixed(1), 'kg'];
+  if (kg < 10000) return [Math.round(kg).toLocaleString('en-US'), 'kg'];
+  return [(kg / 1000).toFixed(kg < 100000 ? 1 : 0), 't'];
+}
+
 export function massText(kg: number): string {
-  if (kg < 100) return `${kg.toFixed(1)} kg`;
-  if (kg < 10000) return `${Math.round(kg).toLocaleString('en-US')} kg`;
-  return `${(kg / 1000).toFixed(kg < 100000 ? 1 : 0)} t`;
+  const [n, u] = massParts(kg);
+  return `${n} ${u}`;
 }

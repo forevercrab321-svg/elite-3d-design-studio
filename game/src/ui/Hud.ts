@@ -2,6 +2,7 @@ import { SIZE_CLASSES } from '../config/classes';
 import { growthConfig } from '../config/growth';
 import { massForDiameter } from '../systems/growth';
 import { L } from '../i18n';
+import { GE_TOKENS } from '../arena/uiTokens';
 
 /**
  * HUD (design §43): mass, growth bar, tier, next unlock (bottom-left); the run objective
@@ -9,62 +10,75 @@ import { L } from '../i18n';
  * and the end-of-run card. Nothing covers the centre of the screen during play.
  */
 const CSS = `
-#hud { position: fixed; inset: 0; pointer-events: none; font-family: 'Inter', system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif; color: #f2efe8; -webkit-font-smoothing: antialiased; }
-#hud .panel { position: absolute; left: calc(24px + env(safe-area-inset-left)); bottom: calc(22px + env(safe-area-inset-bottom)); width: 250px; padding: 14px 16px 12px; border-radius: 10px;
-  background: linear-gradient(180deg, rgba(16,18,20,.52), rgba(16,18,20,.34)); box-shadow: 0 1px 0 rgba(255,255,255,.08) inset, 0 8px 24px rgba(0,0,0,.18); backdrop-filter: blur(6px); }
-#hud .row { display: flex; align-items: baseline; justify-content: space-between; }
-#hud .mass { font-size: 34px; font-weight: 800; line-height: 1; letter-spacing: .01em; font-variant-numeric: tabular-nums; display: inline-block; transform-origin: left center; }
-#hud .mass small { font-size: 13px; font-weight: 700; opacity: .7; margin-left: 5px; letter-spacing: .14em; }
-#hud .tierchip { font-size: 11px; font-weight: 800; letter-spacing: .14em; color: #16181a; background: #ffb347; border-radius: 4px; padding: 3px 7px; }
+#hud { ${GE_TOKENS} --ge-glass: rgba(14,16,20,.55); --ge-glass-line: rgba(255,255,255,.12); }
+#hud { position: fixed; inset: 0; pointer-events: none; font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'Inter', system-ui, sans-serif; color: var(--ge-ink); -webkit-font-smoothing: antialiased; }
+/* Growth cluster: tier ring (fills toward the next size class) · mass (tabular, fixed box) · next class. */
+#hud .panel { position: absolute; left: calc(24px + var(--ge-sl)); bottom: calc(22px + var(--ge-sb)); display: grid; grid-template-columns: 48px 1fr; align-items: center; gap: 10px; width: 236px; box-sizing: border-box; padding: 5px 16px 5px 5px; border-radius: 999px;
+  background: var(--ge-glass); border: 1px solid var(--ge-glass-line); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+#hud .ring { position: relative; width: 48px; height: 48px; }
+#hud .ring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+#hud .ring circle { fill: none; stroke-width: 4.5; }
+#hud .ring .trk { stroke: rgba(255,255,255,.16); }
+#hud .ring .fill { stroke: var(--ge-accent); stroke-linecap: round; transition: stroke-dashoffset .2s ease-out; filter: drop-shadow(0 0 3px rgba(255,170,60,.55)); }
+#hud .ring b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 17px; font-weight: 900; font-variant-numeric: tabular-nums; }
+#hud .txt { min-width: 0; }
+#hud .mass { font-size: 26px; font-weight: 900; line-height: 1.05; letter-spacing: .01em; font-variant-numeric: tabular-nums; white-space: nowrap; display: inline-block; transform-origin: left center; text-shadow: 0 1px 4px rgba(0,0,0,.45); }
+#hud .mass small { font-size: 14px; font-weight: 800; margin-left: 4px; color: var(--ge-muted); }
+#hud .next { font-size: var(--ge-fs-xs); font-weight: 700; color: var(--ge-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+#hud .next em { font-style: normal; color: var(--ge-accent); }
+#hud .gain { position: absolute; right: 10px; top: calc(100% + 4px); font-size: 16px; font-weight: 900; color: var(--ge-accent); opacity: 0; white-space: nowrap; font-variant-numeric: tabular-nums; text-shadow: 0 1px 4px rgba(0,0,0,.6); }
 #hud .label { font-size: 10px; font-weight: 700; letter-spacing: .2em; opacity: .72; text-transform: uppercase; }
-#hud .bar { position: relative; margin: 11px 0 9px; height: 8px; background: rgba(0,0,0,.4); border-radius: 4px; overflow: hidden; box-shadow: 0 0 0 1px rgba(255,255,255,.1) inset; }
-#hud .bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(90deg, #d97a14, #ffb347); box-shadow: 0 0 10px rgba(255,160,60,.6); transition: width .18s ease-out; }
-#hud .bar b { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(0,0,0,.45); }
-#hud .next { font-size: 12px; font-weight: 700; letter-spacing: .08em; margin-top: 3px; }
-#hud .next em { font-style: normal; color: #ffb347; }
-#hud .obj { position: absolute; left: 24px; top: 20px; min-width: 250px; padding: 10px 14px; border-radius: 10px; background: rgba(16,18,20,.4); backdrop-filter: blur(6px); }
+#hud .bar { position: relative; height: 5px; background: rgba(0,0,0,.4); border-radius: 4px; overflow: hidden; box-shadow: 0 0 0 1px rgba(255,255,255,.1) inset; }
+#hud .bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; transition: width .18s ease-out; }
+#hud .obj { position: absolute; left: calc(24px + var(--ge-sl)); top: calc(20px + var(--ge-st)); min-width: 250px; padding: 10px 14px; border-radius: var(--ge-r2); background: var(--ge-glass); border: 1px solid var(--ge-glass-line); backdrop-filter: blur(8px); }
 #hud .obj .txt { font-size: 13px; font-weight: 800; letter-spacing: .1em; margin-top: 4px; }
-#hud .obj .txt em { font-style: normal; color: #ffb347; }
-#hud .obj .bar { margin: 8px 0 2px; height: 5px; }
+#hud .obj .txt em { font-style: normal; color: var(--ge-accent); }
+#hud .obj .bar { margin: 8px 0 2px; }
 #hud .obj .bar i { background: linear-gradient(90deg, #c8452c, #ff7a45); box-shadow: 0 0 8px rgba(255,100,60,.6); }
+/* Event banner: transient, centre-top, below the timer column; never stacked (one element, re-used). */
 #hud .banner { position: absolute; top: 11%; left: 50%; transform: translateX(-50%); text-align: center; opacity: 0; text-shadow: 0 2px 10px rgba(0,0,0,.55); white-space: nowrap; }
 #hud .banner .big { font-size: 38px; font-weight: 900; line-height: 1.05; letter-spacing: .08em; }
-#hud .banner .rule { width: 60%; height: 2px; margin: 8px auto 6px; background: linear-gradient(90deg, transparent, #ffb347, transparent); }
-#hud .banner .sub { font-size: 13px; font-weight: 800; letter-spacing: .28em; color: #ffb347; }
+#hud .banner .rule { width: 60%; height: 2px; margin: 8px auto 6px; background: linear-gradient(90deg, transparent, var(--ge-accent), transparent); }
+#hud .banner .sub { font-size: 13px; font-weight: 800; letter-spacing: .2em; color: var(--ge-accent); }
 #hud .hint { position: absolute; bottom: 12%; left: 50%; transform: translateX(-50%); font-size: 15px; font-weight: 800; letter-spacing: .2em; padding: 9px 18px; border-radius: 8px; background: rgba(18,20,22,.48); transition: opacity .4s; }
-#hud .hint kbd { font: inherit; color: #ffb347; }
-#hud .toast { position: absolute; top: 60%; left: 50%; transform: translateX(-50%); font-size: 12px; font-weight: 800; letter-spacing: .16em; color: #ffd9a8; opacity: 0; text-shadow: 0 1px 3px rgba(0,0,0,.8); white-space: nowrap; }
-#hud .gain { position: absolute; left: 30px; bottom: 150px; font-size: 16px; font-weight: 800; color: #ffb347; opacity: 0; text-shadow: 0 1px 4px rgba(0,0,0,.5); }
-#hud .end { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(460px, 86vw); padding: 26px 28px 22px; border-radius: 14px; text-align: center; opacity: 0;
-  background: linear-gradient(180deg, rgba(20,20,22,.78), rgba(20,20,22,.6)); box-shadow: 0 20px 60px rgba(0,0,0,.4), 0 1px 0 rgba(255,255,255,.1) inset; backdrop-filter: blur(10px); }
+#hud .hint kbd { font: inherit; color: var(--ge-accent); }
+#hud .toast { position: absolute; top: 62%; left: 50%; transform: translateX(-50%); max-width: calc(100vw - 2 * (24px + var(--ge-sl))); box-sizing: border-box; padding: 6px 14px; border-radius: 999px; background: var(--ge-glass); border: 1px solid var(--ge-glass-line); font-size: var(--ge-fs-sm); font-weight: 800; letter-spacing: .06em; color: #ffd9a8; opacity: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#hud .end { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(460px, 86vw); padding: 26px 28px 22px; border-radius: var(--ge-r3); text-align: center; opacity: 0;
+  background: rgba(20,21,23,.86); border: 1px solid var(--ge-glass-line); box-shadow: 0 20px 60px rgba(0,0,0,.4); backdrop-filter: blur(10px); }
 #hud .end h2 { margin: 0; font-size: 30px; font-weight: 900; letter-spacing: .1em; }
-#hud .end .sub { margin-top: 6px; font-size: 12px; font-weight: 800; letter-spacing: .3em; color: #ffb347; }
+#hud .end .sub { margin-top: 6px; font-size: 12px; font-weight: 800; letter-spacing: .3em; color: var(--ge-accent); }
 #hud .end .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 20px 0 16px; }
-#hud .end .stats div { padding: 10px 4px; border-radius: 8px; background: rgba(255,255,255,.06); }
+#hud .end .stats div { padding: 10px 4px; border-radius: var(--ge-r1); background: rgba(255,255,255,.06); }
 #hud .end .stats b { display: block; font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
 #hud .end .stats span { font-size: 9px; font-weight: 700; letter-spacing: .18em; opacity: .6; }
 #hud .end .keys { font-size: 12px; font-weight: 700; letter-spacing: .14em; opacity: .85; }
-#hud .end .keys kbd { font: inherit; color: #ffb347; }
-#hud .legend { position: absolute; right: 22px; bottom: 22px; font-size: 10px; font-weight: 700; letter-spacing: .16em; opacity: .75; text-align: right; line-height: 1.8; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
-#hud .legend kbd { font: inherit; color: #ffb347; }
-@media (max-width: 640px) { #hud .panel, #hud .obj { left: 12px; width: 210px; min-width: 0; } #hud .banner .big { font-size: 24px; } }
-@media (pointer: coarse), (max-width: 700px) {
+#hud .end .keys kbd { font: inherit; color: var(--ge-accent); }
+#hud .legend { position: absolute; right: calc(22px + var(--ge-sr)); bottom: calc(22px + var(--ge-sb)); font-size: 10px; font-weight: 700; letter-spacing: .16em; opacity: .75; text-align: right; line-height: 1.8; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+#hud .legend kbd { font: inherit; color: var(--ge-accent); }
+/* Arena: the growth cluster is the top-left corner (right of the ⏸ menu button); banners sit below the timer column. */
+#hud.arena .panel { left: calc(66px + var(--ge-sl)); top: calc(12px + var(--ge-st)); bottom: auto; }
+#hud.arena .banner { top: max(24%, 150px); }
+#hud.arena .legend { right: auto; left: calc(24px + var(--ge-sl)); text-align: left; }
+@media (max-width: 640px) { #hud .panel, #hud .obj { left: calc(12px + var(--ge-sl)); min-width: 0; } #hud .banner .big { font-size: 24px; } }
+@media (pointer: coarse), (max-width: 700px), (max-height: 520px) {
   #hud .legend { display: none; }
-  #hud .panel { left: calc(8px + env(safe-area-inset-left)); right: auto; bottom: auto; top: calc(6px + env(safe-area-inset-top)); width: 150px; padding: 6px 10px 5px; }
-  #hud .banner { top: 22%; }
-}
-@media (pointer: coarse) and (orientation: landscape), (max-height: 520px) {
-  #hud .panel .label, #hud .panel .next { display: none; }
-  #hud .panel { width: 140px; padding: 5px 9px 4px; }
-  #hud .mass { font-size: 22px; }
-  #hud .mass small { font-size: 11px; }
-  #hud .next, #hud .label { font-size: 9px; }
-  #hud .bar { margin: 6px 0 5px; height: 6px; }
+  #hud .panel { left: calc(8px + var(--ge-sl)); bottom: auto; top: calc(6px + var(--ge-st)); width: 178px; grid-template-columns: 40px 1fr; gap: 8px; padding: 3px 12px 3px 3px; }
+  #hud.arena .panel { left: calc(60px + var(--ge-sl)); top: calc(6px + var(--ge-st)); }
+  #hud .obj { left: auto; right: calc(8px + var(--ge-sr)); top: calc(6px + var(--ge-st)); min-width: 0; max-width: 300px; padding: 6px 12px; } #hud .obj .txt { font-size: 11.5px; letter-spacing: .06em; }
+  #hud .ring { width: 40px; height: 40px; } #hud .ring b { font-size: 15px; }
+  #hud .mass { font-size: 21px; } #hud .mass small { font-size: 12px; }
+  #hud .next { font-size: 10.5px; }
+  #hud .banner { top: 24%; } #hud.arena .banner { top: max(29%, 104px); }
   #hud .banner .big { font-size: 24px; }
-  #hud .banner .sub { font-size: 10px; letter-spacing: .16em; }
+  #hud .banner .sub { font-size: 10.5px; letter-spacing: .14em; }
   #hud .hint { font-size: 12px; }
+  #hud .toast { top: 64%; font-size: 11.5px; padding: 4px 12px; }
 }
+@media (prefers-reduced-motion: reduce) { #hud .ring .fill { transition: none; } }
 `;
+
+/** Circumference of the tier ring (r = 20 in a 48 viewBox). */
+const RING_C = 2 * Math.PI * 20;
 
 export interface EndStats {
   time: number;
@@ -75,10 +89,12 @@ export interface EndStats {
 
 export class Hud {
   private readonly el = document.createElement('div');
+  private readonly panel: HTMLElement;
   private readonly mass: HTMLElement;
-  private readonly bar: HTMLElement;
+  private readonly massNum: Text;
+  private readonly massUnit: HTMLElement;
+  private readonly ringFill: SVGCircleElement;
   private readonly tier: HTMLElement;
-  private readonly tierName: HTMLElement;
   private readonly next: HTMLElement;
   private readonly banner: HTMLElement;
   private readonly hint: HTMLElement;
@@ -103,14 +119,11 @@ export class Hud {
     this.el.id = 'hud';
     this.el.innerHTML = `
       <div class="obj"><div class="label">${L('目标', 'Objective')}</div><div class="txt"></div><div class="bar"><i></i></div></div>
-      <div class="panel">
-        <div class="row"><div class="label">${L('质量', 'Mass')}</div><div class="tierchip"></div></div>
-        <div class="mass">0<small>KG</small></div>
-        <div class="bar"><i></i><b style="left:25%"></b><b style="left:50%"></b><b style="left:75%"></b></div>
-        <div class="label tiername"></div>
-        <div class="next"></div>
+      <div class="panel" role="status" aria-label="${L('质量', 'Mass')}">
+        <div class="ring"><svg viewBox="0 0 48 48" aria-hidden="true"><circle class="trk" cx="24" cy="24" r="20"/><circle class="fill" cx="24" cy="24" r="20" stroke-dasharray="${RING_C.toFixed(2)}" stroke-dashoffset="${RING_C.toFixed(2)}"/></svg><b class="tier">1</b></div>
+        <div class="txt"><div class="mass">0.0<small>kg</small></div><div class="next"></div></div>
+        <div class="gain"></div>
       </div>
-      <div class="gain"></div>
       <div class="banner"><div class="big"></div><div class="rule"></div><div class="sub"></div></div>
       <div class="hint"></div>
       <div class="toast"></div>
@@ -119,10 +132,12 @@ export class Hud {
     if (legend) (this.el.querySelector('.legend') as HTMLElement).innerHTML = legend;
     document.body.appendChild(this.el);
     const q = (s: string) => this.el.querySelector(s) as HTMLElement;
+    this.panel = q('.panel');
     this.mass = q('.mass');
-    this.bar = q('.panel .bar i');
-    this.tier = q('.tierchip');
-    this.tierName = q('.tiername');
+    this.massNum = this.mass.firstChild as Text;
+    this.massUnit = q('.mass small');
+    this.ringFill = this.el.querySelector('.ring .fill') as SVGCircleElement;
+    this.tier = q('.ring .tier');
     this.next = q('.next');
     this.banner = q('.banner');
     this.hint = q('.hint');
@@ -138,24 +153,25 @@ export class Hud {
     const rounded = mass < 100 ? Math.round(mass * 10) / 10 : Math.round(mass);
     if (rounded !== this.shownMass) {
       this.shownMass = rounded;
-      this.mass.firstChild!.nodeValue = formatMass(mass);
-      this.mass.querySelector('small')!.textContent = mass >= 10000 ? 'T' : 'KG';
+      this.massNum.nodeValue = formatMass(mass);
+      this.massUnit.textContent = mass >= 10000 ? 't' : 'kg';
     }
     // Called every simulation tick: touch the DOM only when something visible changed
     // (rewriting innerHTML 60×/s re-parsed the panel and fed the GC for nothing).
-    const width = (fraction * 100).toFixed(1);
+    const width = Math.max(0, Math.min(1, fraction)).toFixed(3);
     if (width !== this.shownWidth) {
       this.shownWidth = width;
-      this.bar.style.width = `${width}%`;
+      this.ringFill.style.strokeDashoffset = (RING_C * (1 - Number(width))).toFixed(2);
     }
     const key = `${tier}|${nextClass}|${nextMass}`;
     if (key === this.shownKey) return;
     this.shownKey = key;
-    this.tier.textContent = L(`${tier} 阶`, `TIER ${tier}`);
+    this.tier.textContent = String(tier);
     const t = growthConfig.tiers[tier - 1];
-    this.tierName.textContent = L(t.nameZh, t.name);
+    this.panel.title = `${L(`${tier} 阶`, `Tier ${tier}`)} · ${L(t.nameZh, t.name)}`;
     const nc = nextClass === null ? null : SIZE_CLASSES[nextClass];
-    this.next.innerHTML = !nc ? L('已达最大体型', 'MAX SIZE') : `${L('下一级', 'NEXT')} · <em>${L(nc.labelZh, nc.label.toUpperCase())}</em> · ${formatMass(nextMass!)} ${nextMass! >= 10000 ? 't' : 'kg'}`;
+    this.next.innerHTML = !nc ? `<em>${L('已达最大体型', 'Max size')}</em>` : `${L('下一级', 'Next')} · <em>${L(nc.labelZh, nc.label)}</em>`;
+    this.next.title = nc && nextMass !== null ? `${formatMass(nextMass)} ${nextMass >= 10000 ? 't' : 'kg'}` : '';
   }
 
   /** The run goal, always visible: the warehouse promise, then the tear-down progress. */
@@ -181,7 +197,16 @@ export class Hud {
   punch(amount: number): void {
     this.mass.animate([{ transform: 'scale(1.16)' }, { transform: 'scale(1)' }], { duration: 160, easing: 'ease-out' });
     this.gain.textContent = `+${amount < 10 ? amount.toFixed(1) : Math.round(amount).toLocaleString('en-US')} kg`;
-    this.gain.animate([{ opacity: 1, transform: 'translateY(0)' }, { opacity: 0, transform: 'translateY(-18px)' }], { duration: 700, easing: 'ease-out' });
+    // Pop in with a small overshoot, drift up and fade (eased, transient: returns to rest).
+    this.gain.animate(
+      [
+        { opacity: 0, transform: 'translate(-6px, 4px) scale(.8)' },
+        { opacity: 1, transform: 'translate(0, 0) scale(1.12)', offset: 0.18 },
+        { opacity: 1, transform: 'translate(0, -4px) scale(1)', offset: 0.55 },
+        { opacity: 0, transform: 'translate(0, -14px) scale(1)' },
+      ],
+      { duration: 800, easing: 'ease-out' },
+    );
   }
 
   showBanner(big: string, sub: string, seconds = 2.2): void {
@@ -240,6 +265,8 @@ export class Hud {
   /** Arena mode: the story objective card is replaced by the arena scoreboard. */
   hideObjective(): void {
     (this.el.querySelector('.obj') as HTMLElement).style.display = 'none';
+    // Arena layout: growth cluster top-left (beside the ⏸ menu), banners below the timer column.
+    this.el.classList.add('arena');
   }
 
   dispose(): void {

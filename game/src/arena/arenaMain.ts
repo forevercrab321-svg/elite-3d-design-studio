@@ -407,6 +407,8 @@ export async function runArena(ctx: AppContext): Promise<void> {
     else if (e.code === 'KeyV' && !(e.target instanceof HTMLInputElement)) toggleCamera();
   });
   ui.onCamera = toggleCamera;
+  // ⏸ in a round opens the same pause / leave card as the Android back button (iOS has none).
+  ui.onMenu = () => void portal.onBack?.();
   // Quick play opened a fresh room: start the warm-up vs AI at once (the room is listed as
   // "warming up", and the first stranger to join restarts it as a real match).
   if (choice?.warmup) {
