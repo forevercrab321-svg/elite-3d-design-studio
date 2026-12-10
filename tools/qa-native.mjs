@@ -2,8 +2,10 @@
 // QA: the native-app web layer (dist-native) on a phone in landscape, with a simulated notch.
 // Serves dist-native statically (as the Capacitor WebView would), opens it in Chromium as an
 // iPhone-class phone (844×390, touch, DPR 3) with safe-area insets 47/47/21 (CDP override), then:
-// room browser → tap "Quick play" → round starts → joystick drag + DASH tap → HUD / buttons inside
-// the safe area and ≥ 44 px → back button (leave-round card) → lobby → invite link → panels.
+// home (no text field; › vehicle; friends / level / settings sheets audited) → tap PLAY → round
+// starts with the home's vehicle → joystick drag + DASH tap → HUD / buttons inside the safe area and
+// ≥ 44 px → back button (leave-round card) → lobby → invite link → panels → home → friends sheet:
+// Create room and Join by code each reach a lobby.
 // Screenshots (CSS-pixel JPEGs) go to renders/review/mobile/.
 //   npm run build:native (or node tools/build-portal.mjs native) && node tools/qa-native.mjs [--w 844 --h 390]
 import { chromium } from 'playwright';
@@ -120,16 +122,37 @@ const report = (label, a) => {
 const t0 = Date.now();
 await p.goto(`${base}?lang=en&name=Thumb&quality=low`);
 await until(() => document.querySelector('#ge-hub [data-a="quick"]') && document.querySelector('#ge-boot')?.classList.contains('out'));
-ok(true, `room browser up in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+ok(true, `home screen up in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 ok((await p.$$('.ge-rotate, .ge-full, .ge-a2hs')).length === 0, 'native build installs no rotate card, ⛶ button or A2HS sheet');
 await p.waitForTimeout(600);
 await shot('01-hub');
-report('room browser', await audit('#ge-hub button, #ge-hub input, #ge-hub h1, #ge-hub .title, #ge-hub .chip'));
+const homeSel = '#ge-hub button, #ge-hub input, #ge-hub h1, #ge-hub .title, #ge-hub .chip';
+report('home', await audit(homeSel));
+// Home = one screen, one thing: nothing to type before playing (the name lives in settings).
+ok(!(await p.evaluate(() => [...document.querySelectorAll('#ge-hub input')].some((i) => i.offsetParent !== null))), 'home has no text field on the first screen');
+const vName = () => p.$eval('#ge-hub .vname .n', (e) => e.textContent);
+const v0 = await vName();
+await p.tap('#ge-hub [data-a="next"]');
+const v1 = await vName();
+ok(!!v0 && !!v1 && v0 !== v1, `› changes the vehicle on the home (${v0} → ${v1})`);
+// Every sheet: opens by touch, its controls pass the same audit, ✕ closes it.
+for (const [btn, sheet, label] of [['friends', 'friends', 'friends sheet'], ['city', 'cities', 'level picker'], ['settings', 'settings', 'settings sheet']]) {
+  await p.tap(`#ge-hub [data-a="${btn}"]`);
+  await p.waitForSelector(`#ge-hub .sheet[data-sheet="${sheet}"]:not([hidden])`, { timeout: 5000 });
+  await p.waitForTimeout(350); // slide-in
+  await shot(`01-home-${sheet}`);
+  report(label, await audit(`#ge-hub .sheet[data-sheet="${sheet}"] button, #ge-hub .sheet[data-sheet="${sheet}"] input, #ge-hub .sheet[data-sheet="${sheet}"] a`));
+  if (sheet === 'settings') ok(!!(await p.$('#ge-hub .sheet[data-sheet="settings"] input.nick')), 'the nickname is editable in settings');
+  await p.tap(`#ge-hub .sheet[data-sheet="${sheet}"] .x`);
+  ok(await p.evaluate((s) => document.querySelector(`#ge-hub .sheet[data-sheet="${s}"]`)?.hidden === true, sheet), `${label}: ✕ closes it`);
+}
 
 // ── 2. Quick play by touch → a round starts (offline vs AI here: Supabase is blocked) ─────────
 await p.tap('#ge-hub [data-a="quick"]');
 await until(() => window.__ARENA__?.game?.()?.phase === 'playing', null, 180000);
 ok(true, 'tapping "Quick play" starts a round');
+const drove = await p.evaluate(() => window.__ARENA__.game()?.local?.vehicle.id);
+ok(drove === 'dozer', `the vehicle picked on the home drives in the round (${drove})`);
 await p.waitForTimeout(1500);
 await shot('02-round');
 const hudSel = '#hud .panel, #arena .timer, #arena .board, #arena .map, #arena .emotes button, #arena .warm button, .ge-dash';
@@ -207,7 +230,26 @@ if (invite) {
 // ── 5. Back in the lobby → room browser ──────────────────────────────────────────────────────
 await Promise.all([p.waitForNavigation({ timeout: 20000 }).catch(() => null), p.evaluate(() => window.__ARENA__.back())]);
 await until(() => document.querySelector('#ge-hub [data-a="quick"]'));
-ok(true, 'back in the lobby goes to the room browser');
+ok(true, 'back in the lobby goes to the home screen');
+ok((await vName()) === v1, `the home remembers the vehicle (${await vName()})`);
+
+// ── 6. Play with friends: Create room, and Join by code, each reach a room's lobby ──────────
+const lobbyUp = () => until(() => window.__ARENA__?.session?.match?.ph === 'lobby' && !document.querySelector('#ge-hub') && !!document.querySelector('#arena .lobby:not([hidden])'), null, 60000);
+await p.tap('#ge-hub [data-a="friends"]');
+await p.waitForSelector('#ge-hub .sheet[data-sheet="friends"]:not([hidden])');
+await p.tap('#ge-hub [data-a="create"]');
+await lobbyUp();
+ok(true, 'friends sheet → Create room reaches a lobby');
+await Promise.all([p.waitForNavigation({ timeout: 20000 }).catch(() => null), p.evaluate(() => window.__ARENA__.back())]);
+await until(() => document.querySelector('#ge-hub [data-a="friends"]'));
+await p.tap('#ge-hub [data-a="friends"]');
+await p.waitForSelector('#ge-hub .sheet[data-sheet="friends"]:not([hidden])');
+await p.tap('#ge-hub input.code');
+await p.keyboard.type('qa7k2');
+await p.tap('#ge-hub .codeform button[type="submit"]');
+await lobbyUp();
+const joined = await p.evaluate(() => new URL(location.href).searchParams.get('room'));
+ok(joined === 'QA7K2', `friends sheet → Join by code reaches that room (${joined})`);
 
 ok(errors.length === 0, `no page / console errors ${errors.slice(0, 3).join(' | ')}`);
 writeFileSync(`${out}/qa-native-${tag}.json`, JSON.stringify({ base, safe: SAFE, moved, dash: db, errors }, null, 1));
