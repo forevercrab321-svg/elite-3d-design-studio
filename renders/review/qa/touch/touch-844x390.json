@@ -12,24 +12,24 @@
  },
  "held": {
   "x": 0,
-  "z": 84.61,
+  "z": 84.6,
   "heading": 0,
-  "speed": 3.65,
+  "speed": 3.66,
   "dashTime": 0,
   "emote": 0,
   "emoteSeq": 0,
   "alive": true
  },
- "moved": 3.3900000000000006,
+ "moved": 3.4000000000000057,
  "dashBox": {
-  "x": 738,
-  "y": 286,
-  "width": 84,
-  "height": 84
+  "x": 726,
+  "y": 274,
+  "width": 96,
+  "height": 96
  },
  "hornBox": {
-  "x": 448,
-  "y": 340,
+  "x": 568,
+  "y": 234,
   "width": 44,
   "height": 44
  },
