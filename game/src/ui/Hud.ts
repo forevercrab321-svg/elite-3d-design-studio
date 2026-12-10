@@ -26,7 +26,8 @@ const CSS = `
 #hud .mass small { font-size: 14px; font-weight: 800; margin-left: 4px; color: var(--ge-muted); }
 #hud .next { font-size: var(--ge-fs-xs); font-weight: 700; color: var(--ge-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
 #hud .next em { font-style: normal; color: var(--ge-accent); }
-#hud .gain { position: absolute; right: 10px; top: calc(100% + 4px); font-size: 16px; font-weight: 900; color: var(--ge-accent); opacity: 0; white-space: nowrap; font-variant-numeric: tabular-nums; text-shadow: 0 1px 4px rgba(0,0,0,.6); }
+#hud .txt { position: relative; }
+#hud .gain { position: absolute; left: 0; bottom: 0; line-height: 1.3; font-size: 12.5px; font-weight: 900; color: var(--ge-accent); opacity: 0; white-space: nowrap; font-variant-numeric: tabular-nums; text-shadow: 0 1px 4px rgba(0,0,0,.6); }
 #hud .label { font-size: 10px; font-weight: 700; letter-spacing: .2em; opacity: .72; text-transform: uppercase; }
 #hud .bar { position: relative; height: 5px; background: rgba(0,0,0,.4); border-radius: 4px; overflow: hidden; box-shadow: 0 0 0 1px rgba(255,255,255,.1) inset; }
 #hud .bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; transition: width .18s ease-out; }
@@ -121,8 +122,7 @@ export class Hud {
       <div class="obj"><div class="label">${L('目标', 'Objective')}</div><div class="txt"></div><div class="bar"><i></i></div></div>
       <div class="panel" role="status" aria-label="${L('质量', 'Mass')}">
         <div class="ring"><svg viewBox="0 0 48 48" aria-hidden="true"><circle class="trk" cx="24" cy="24" r="20"/><circle class="fill" cx="24" cy="24" r="20" stroke-dasharray="${RING_C.toFixed(2)}" stroke-dashoffset="${RING_C.toFixed(2)}"/></svg><b class="tier">1</b></div>
-        <div class="txt"><div class="mass">0.0<small>kg</small></div><div class="next"></div></div>
-        <div class="gain"></div>
+        <div class="txt"><div class="mass">0.0<small>kg</small></div><div class="next"></div><div class="gain"></div></div>
       </div>
       <div class="banner"><div class="big"></div><div class="rule"></div><div class="sub"></div></div>
       <div class="hint"></div>
@@ -196,20 +196,26 @@ export class Hud {
 
   punch(amount: number): void {
     this.mass.animate([{ transform: 'scale(1.16)' }, { transform: 'scale(1)' }], { duration: 160, easing: 'ease-out' });
-    this.gain.textContent = `+${amount < 10 ? amount.toFixed(1) : Math.round(amount).toLocaleString('en-US')} kg`;
-    // Pop in with a small overshoot, drift up and fade (eased, transient: returns to rest).
+    this.gain.textContent = `+${amount < 10 ? amount.toFixed(1) : formatMass(amount)} ${amount >= 10000 ? 't' : 'kg'}`;
+    // The gain takes the "next" line's slot for a moment (inside the cluster: it never collides with
+    // the power-up chips or the timer): pop in with a small overshoot, hold, fade back to "next".
     this.gain.animate(
       [
-        { opacity: 0, transform: 'translate(-6px, 4px) scale(.8)' },
-        { opacity: 1, transform: 'translate(0, 0) scale(1.12)', offset: 0.18 },
-        { opacity: 1, transform: 'translate(0, -4px) scale(1)', offset: 0.55 },
-        { opacity: 0, transform: 'translate(0, -14px) scale(1)' },
+        { opacity: 0, transform: 'translateY(4px) scale(.85)', transformOrigin: 'left center' },
+        { opacity: 1, transform: 'translateY(0) scale(1.1)', transformOrigin: 'left center', offset: 0.15 },
+        { opacity: 1, transform: 'none', transformOrigin: 'left center', offset: 0.75 },
+        { opacity: 0, transform: 'none', transformOrigin: 'left center' },
       ],
-      { duration: 800, easing: 'ease-out' },
+      { duration: 900, easing: 'ease-out' },
     );
+    this.next.animate([{ opacity: 0 }, { opacity: 0, offset: 0.75 }, { opacity: 1 }], { duration: 900 });
   }
 
+  /** Arena: told whenever a banner goes up, so the event line can stay out of its way. */
+  onBanner: ((seconds: number) => void) | null = null;
+
   showBanner(big: string, sub: string, seconds = 2.2): void {
+    this.onBanner?.(seconds);
     (this.banner.querySelector('.big') as HTMLElement).textContent = big;
     (this.banner.querySelector('.sub') as HTMLElement).textContent = sub;
     this.banner.animate(

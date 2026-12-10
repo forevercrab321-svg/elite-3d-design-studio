@@ -26,7 +26,7 @@ import type { WorldObject } from '../world/World';
 const CSS = `
 #arena { ${GE_TOKENS} --ge-glass: rgba(14,16,20,.55); --ge-glass-line: rgba(255,255,255,.12); }
 /* The side padding only carries the safe-area insets for JS (absolute children use the padding box). */
-#arena { position: fixed; inset: 0; box-sizing: border-box; padding: 0 var(--ge-sr) 0 var(--ge-sl); pointer-events: none; font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif; color: var(--ge-ink); -webkit-font-smoothing: antialiased; z-index: 5; }
+#arena { position: fixed; inset: 0; box-sizing: border-box; padding: 0 var(--ge-sr) var(--ge-sb) var(--ge-sl); pointer-events: none; font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif; color: var(--ge-ink); -webkit-font-smoothing: antialiased; z-index: 5; }
 #arena .hex { font-variant-numeric: tabular-nums; }
 #arena [hidden] { display: none !important; }
 #hud .hint { display: none; } /* story onboarding prompt: not used in the arena */
@@ -130,7 +130,7 @@ const CSS = `
 #arena .lm { display: inline-block; padding: 3px 12px; border-radius: 999px; font-size: var(--ge-fs-sm); font-weight: 800; color: var(--ge-ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
 #arena .lm.open { background: var(--ge-accent); color: var(--ge-accent-ink); border-color: transparent; animation: ge-open .6s ease-out 3; }
 #arena .lm.hunt { background: rgba(90,0,20,.66); border-color: rgba(255,45,85,.5); }
-#arena .ticker { max-width: 46vw; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; text-align: center; font-size: 15px; line-height: 1.3; font-weight: 900; letter-spacing: .02em; text-shadow: 0 1px 2px rgba(0,0,0,.9), 0 2px 10px rgba(0,0,0,.6); opacity: 0; }
+#arena .ticker { position: absolute; left: 50%; top: calc(64px + var(--ge-st)); transform: translateX(-50%); max-width: 46vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; font-size: 15px; line-height: 1.3; font-weight: 900; letter-spacing: .02em; text-shadow: 0 1px 2px rgba(0,0,0,.9), 0 2px 10px rgba(0,0,0,.6); opacity: 0; }
 #arena .ticker.kill { color: #ffc2b8; } #arena .ticker.bonus, #arena .ticker.combo { color: #ffd35a; } #arena .ticker.bad { color: #ffb3c6; } #arena .ticker.up { color: #a8f0b2; }
 #arena .board { position: absolute; right: calc(16px + var(--ge-sr)); top: calc(12px + var(--ge-st)); width: 214px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 #arena .board .rank { display: inline-flex; align-items: baseline; gap: 5px; padding: 3px 16px 4px; border-radius: 999px; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -160,7 +160,10 @@ const CSS = `
 #arena .tag { position: absolute; transform: translate(-50%, -100%); font-size: var(--ge-fs-xs); font-weight: 800; letter-spacing: .03em; padding: 2px 8px; border-radius: 999px; background: rgba(14,16,20,.6); white-space: nowrap; font-variant-numeric: tabular-nums; }
 #arena .tag.me { background: none; border: 0 !important; }
 #arena .tag .say { display: block; font-size: 26px; line-height: 1.1; text-align: center; margin: -34px 0 4px; filter: drop-shadow(0 2px 4px rgba(0,0,0,.5)); }
-#arena .tag.edge { transform: translateY(-50%); padding: 3px 11px; font-size: var(--ge-fs-sm); color: #16181a; border: 0 !important; box-shadow: 0 2px 10px rgba(0,0,0,.35); }
+#arena .tag.edge { display: flex; align-items: center; gap: 4px; max-width: 180px; box-sizing: border-box; transform: translateY(-50%); padding: 3px 11px; font-size: var(--ge-fs-sm); color: #16181a; border: 0 !important; box-shadow: 0 2px 10px rgba(0,0,0,.35); }
+#arena .tag.edge .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#arena .tag.edge .say { display: none; }
+#arena .tag.edge.l::before { content: '‹'; flex-shrink: 0; } #arena .tag.edge.r::after { content: '›'; flex-shrink: 0; }
 #arena .tag.edge.l { left: calc(10px + var(--ge-sl)) !important; right: auto; }
 #arena .tag.edge.r { left: auto !important; right: calc(10px + var(--ge-sr)); }
 #arena .tag.hunter { background: rgba(120,0,24,.85); color: #fff; border: 1px solid #ff2d55 !important; font-size: var(--ge-fs-sm); }
@@ -236,7 +239,7 @@ body:has(#arena .lobby:not([hidden])) .ge-full { display: none; }
   #arena .pw { left: calc(60px + var(--ge-sl)); top: calc(56px + var(--ge-st)); }
   #arena .center b { font-size: 56px; } #arena .center > span { font-size: 12px; } #arena .center .msg { font-size: var(--ge-fs-sm); padding: 6px 14px; }
   #arena .revive { top: calc(42% + 48px); }
-  #arena .tag { font-size: 10px; } #arena .tag.edge { font-size: var(--ge-fs-xs); padding: 2px 9px; }
+  #arena .tag { font-size: 10px; } #arena .tag.edge { font-size: var(--ge-fs-xs); padding: 2px 9px; max-width: 120px; }
   #arena .notice { bottom: auto; top: 30%; font-size: var(--ge-fs-sm); padding: 7px 14px; }
   #arena .res .card { gap: 12px; } #arena .res .hero { gap: 24px; }
   #arena .res .rankbig { min-width: 120px; } #arena .res .rankbig b { font-size: 84px; } #arena .res .rankbig span { font-size: 14px; }
@@ -287,10 +290,14 @@ export class ArenaUi {
   private tickerRank = -1;
   private tickerAt = 0;
   private tickerAnim: Animation | null = null;
+  /** performance.now() until which a HUD banner owns the event text, and the line waiting for it. */
+  private bannerUntil = 0;
+  private pending: { text: string; tone: string; at: number } | null = null;
   private lastCombo = 0;
   private cuBracket = 0;
   private cuAt = -1e9;
   private boardKey = '';
+  private boardRows = 0;
   private lmKey = '';
   private lmLeft = -1;
   private lmChangedAt = -1e9;
@@ -343,6 +350,7 @@ export class ArenaUi {
       const fan = this.overlay.querySelector('.emotes');
       if (fan && !fan.contains(e.target as Node)) this.setFan(false);
     }, true);
+    addEventListener('resize', () => (this.lay.dirty = true));
     this.renderLobby();
   }
 
@@ -595,7 +603,12 @@ export class ArenaUi {
     if (!this.overlay.dataset.built) this.buildOverlay(g);
     const me = g.local;
     if (me && me.alive) this.peak = Math.max(this.peak, me.mass);
-    (this.overlay.querySelector('.warm') as HTMLElement).hidden = !(s.match.wu && s.isHost() && s.match.ph !== 'results');
+    const warm = this.overlay.querySelector('.warm') as HTMLElement;
+    const warmOn = !!(s.match.wu && s.isHost() && s.match.ph !== 'results');
+    if (warm.hidden === warmOn) {
+      warm.hidden = !warmOn;
+      this.lay.dirty = true;
+    }
     if (s.match.wj && this.joinedNoticeEp !== s.match.ep) {
       this.joinedNoticeEp = s.match.ep;
       this.ticker(L(`${s.match.wj} 加入了！正式开局`, `${s.match.wj} joined! New round`), 'bonus');
@@ -618,6 +631,12 @@ export class ArenaUi {
     this.renderBoard(g);
     this.renderCenter(g);
     this.renderTransient(g);
+    if (this.pending && performance.now() >= this.bannerUntil) {
+      const p = this.pending;
+      this.pending = null;
+      if (performance.now() - p.at < 4000) this.ticker(p.text, p.tone);
+    }
+    if (this.lay.dirty) this.measure();
     this.renderTags(g);
     // The minimap is desktop-only (hidden on touch): never draw it when it is not shown.
     const map = this.overlay.querySelector('canvas.map') as HTMLCanvasElement | null;
@@ -631,7 +650,7 @@ export class ArenaUi {
     this.overlay.dataset.built = '1';
     const fan = FAN.map((id, i) => `<button data-e="${id}" style="--i:${i}" title="${id === 6 ? 'H' : id}" aria-label="${id === 6 ? L('喇叭', 'Horn') : EMOTES[id]}">${EMOTES[id]}</button>`).join('');
     this.overlay.innerHTML = `${this.onMenu ? `<button class="menu glass" aria-label="${L('暂停 / 离开', 'Pause / leave')}">❚❚</button>` : ''}
-      <div class="topc"><div class="timer glass"><b class="hex">5:00</b></div><div class="warm" hidden><button>🔥 ${L('热身中 · <b>点这里邀请好友</b>', 'Warm-up · <b>tap to invite friends</b>')}</button></div><div class="lm glass" hidden></div><div class="ticker" aria-live="polite"></div></div>
+      <div class="topc"><div class="timer glass"><b class="hex">5:00</b></div><div class="warm" hidden><button>🔥 ${L('热身中 · <b>点这里邀请好友</b>', 'Warm-up · <b>tap to invite friends</b>')}</button></div><div class="lm glass" hidden></div></div><div class="ticker" aria-live="polite"></div>
       <div class="board"><div class="rank glass"><b class="hex">#1</b><span>/ 4</span></div><div class="top3"></div></div>
       <div class="pw"></div><div class="center"></div><button class="btn primary revive" hidden>📺 ${L('看广告复活 · 保留 75% 质量', 'Watch an ad: revive with 75% mass')}</button>
       <div class="tags"></div><canvas class="map glass" width="300" height="300" aria-label="minimap"></canvas>
@@ -651,6 +670,14 @@ export class ArenaUi {
       this.onMenu?.();
     });
     g.onFeed = (text, tone) => this.feed(text, tone);
+    // Banners and the event line are mutually exclusive: a banner hides the line until it is gone.
+    g.hud.onBanner = (seconds) => {
+      this.bannerUntil = performance.now() + seconds * 1000 * 0.85;
+      this.tickerAnim?.cancel();
+      this.tickerAnim = null;
+      (this.overlay.querySelector('.ticker') as HTMLElement).style.opacity = '0';
+    };
+    this.lay.dirty = true;
     (this.overlay.querySelector('.revive') as HTMLButtonElement).onclick = () => this.onRevive?.();
     (this.overlay.querySelector('.warm button') as HTMLButtonElement).onclick = () => this.onShare?.();
   }
@@ -702,6 +729,7 @@ export class ArenaUi {
     if (key === this.lmKey) return;
     // An "open" chip keeps its pulse class while only the text would change.
     this.lmKey = key;
+    if (chip.hidden !== !text) this.lay.dirty = true;
     chip.hidden = !text;
     chip.textContent = text;
     chip.className = `lm glass${cls ? ` ${cls}` : ''}`;
@@ -744,6 +772,8 @@ export class ArenaUi {
     if (mine && !shown.includes(mine)) shown.push(mine);
     const key = `${rows.length}|${shown.map((r) => `${r.id}:${r.rank}:${r.icon}:${r.out ? 1 : 0}:${massText(r.mass)}`).join(',')}|${mine?.rank ?? 0}`;
     if (key === this.boardKey) return;
+    if (key.split('|')[0] !== this.boardKey.split('|')[0] || shown.length !== this.boardRows) this.lay.dirty = true;
+    this.boardRows = shown.length;
     this.boardKey = key;
     const rank = this.overlay.querySelector('.board .rank') as HTMLElement;
     rank.hidden = !mine;
@@ -794,6 +824,7 @@ export class ArenaUi {
     }
     const pwKey = chips.join('|');
     if (pwKey !== this.pwKey) {
+      if (!pwKey !== !this.pwKey) this.lay.dirty = true;
       this.pwKey = pwKey;
       const pw = this.overlay.querySelector('.pw') as HTMLElement;
       pw.innerHTML = chips.map((c) => `<span class="glass">${c}</span>`).join('');
@@ -816,14 +847,19 @@ export class ArenaUi {
   }
 
   /**
-   * The one transient event line (centre-top, under the timer): kill feed, bonuses, combo, catch-up,
-   * notices. One line at a time; a fresh important line is not replaced by a lesser one.
+   * The one transient event line (centre-top): kill feed, bonuses, combo, catch-up, notices. One line
+   * at a time; a fresh important line is not replaced by a lesser one. It never shows together with
+   * a HUD banner (tier up, RUN!, eaten…): while a banner is up, the best new line waits for it.
    */
   private ticker(text: string, tone: string): void {
     const el = this.overlay.querySelector('.ticker') as HTMLElement | null;
     if (!el) return;
     const now = performance.now();
     const rank = TONE_RANK[tone] ?? 0;
+    if (now < this.bannerUntil) {
+      if (!this.pending || rank >= (TONE_RANK[this.pending.tone] ?? 0)) this.pending = { text, tone, at: now };
+      return;
+    }
     if (now - this.tickerAt < 1400 && rank < this.tickerRank) return;
     this.tickerAt = now;
     this.tickerRank = rank;
@@ -832,11 +868,11 @@ export class ArenaUi {
     this.tickerAnim?.cancel();
     this.tickerAnim = el.animate(
       [
-        { opacity: 0, transform: 'translateY(-6px) scale(.94)' },
-        { opacity: 1, transform: 'translateY(0) scale(1.04)', offset: 0.07 },
-        { opacity: 1, transform: 'none', offset: 0.14 },
-        { opacity: 1, transform: 'none', offset: 0.82 },
-        { opacity: 0, transform: 'none' },
+        { opacity: 0, transform: 'translate(-50%, -6px) scale(.94)' },
+        { opacity: 1, transform: 'translate(-50%, 0) scale(1.04)', offset: 0.07 },
+        { opacity: 1, transform: 'translate(-50%, 0)', offset: 0.14 },
+        { opacity: 1, transform: 'translate(-50%, 0)', offset: 0.82 },
+        { opacity: 0, transform: 'translate(-50%, 0)' },
       ],
       { duration: 2800, easing: 'ease-out', fill: 'forwards' },
     );
@@ -926,30 +962,127 @@ export class ArenaUi {
   }
 
   /**
-   * Pins an off-screen tag to the left or right edge (inside the safe area), at the height the target
-   * is in, clamped to the band between the top HUD and the thumb controls. `v` is the projected point.
+   * Measured layout (read once, refreshed only when something it depends on changes: resize, board
+   * rows, status chip, warm-up pill, power-up chips): safe-area insets, the free vertical band on each
+   * side for off-screen pills, and where the event line goes. Never read per frame.
    */
-  private pinToEdge(tag: HTMLElement, v: THREE.Vector3): 'l' | 'r' {
+  private lay = { dirty: true, sl: 0, sr: 0, coarse: false, lTop: 0, lBot: 0, rTop: 0, rBot: 0, tickTop: 0, tickW: 0 };
+
+  private measure(): void {
+    const L0 = this.lay;
+    L0.dirty = false;
+    const cs = getComputedStyle(this.el);
+    L0.sl = parseFloat(cs.paddingLeft) || 0;
+    L0.sr = parseFloat(cs.paddingRight) || 0;
+    const sb = parseFloat(cs.paddingBottom) || 0;
+    const H = innerHeight;
+    const W = innerWidth;
+    const dash = document.querySelector('.ge-dash') as HTMLElement | null;
+    L0.coarse = matchMedia('(pointer: coarse)').matches || !!dash?.offsetParent;
+    const bottom = (sel: string, root: ParentNode = this.overlay) => {
+      const e = root.querySelector(sel) as HTMLElement | null;
+      return e && e.offsetParent !== null && (e instanceof HTMLCanvasElement || e.childElementCount + (e.textContent ? 1 : 0) > 0) ? e.getBoundingClientRect().bottom : 0;
+    };
+    const board = bottom('.board');
+    const map = bottom('canvas.map');
+    const cluster = bottom('#hud .panel', document);
+    const pw = bottom('.pw');
+    const topc = bottom('.topc');
+    const half = 13; // half a pill: tops are pill centres
+    // Right edge: under the board (and the desktop minimap); on touch, above DASH (96 px) and its margin.
+    L0.rTop = Math.max(board, map) + 8 + half;
+    L0.rBot = L0.coarse ? H - sb - 20 - 96 - 16 - half : H * 0.8;
+    // Left edge: under the growth cluster / power-up chips; above the desktop key legend.
+    L0.lTop = Math.max(cluster, pw) + 8 + half;
+    L0.lBot = L0.coarse ? H * 0.74 : H - 100;
+    // Event line: phones put it under the three top corners (the gap between them is too narrow);
+    // desktop keeps it in the centre column under the timer.
+    L0.tickTop = (L0.coarse ? Math.max(topc, board, cluster, pw) : topc) + 6;
+    L0.tickW = L0.coarse ? Math.min(W - L0.sl - L0.sr - 32, 620) : W * 0.46;
+    const tick = this.overlay.querySelector('.ticker') as HTMLElement | null;
+    if (tick) {
+      tick.style.top = `${L0.tickTop}px`;
+      tick.style.maxWidth = `${L0.tickW}px`;
+    }
+  }
+
+  /**
+   * Pins an off-screen tag to the left or right edge (inside the safe area) at the target's height,
+   * clamped to that side's free band (clear of the top HUD, the board and DASH). Pills never stack:
+   * a later one moves down a row; with no room left it tries the other edge, else it is not shown.
+   */
+  private pinToEdge(tag: HTMLElement, v: THREE.Vector3): boolean {
     const behind = v.z > 1;
     const ex = behind ? -v.x : v.x;
     const ey = behind ? -v.y : v.y;
-    const side = ex >= 0 ? 'r' : 'l';
-    let y = Math.min(0.68, Math.max(0.3, (1 - Math.max(-1, Math.min(1, ey))) / 2)) * innerHeight;
-    // Pills on the same edge never stack on top of each other: push the later one down a row.
-    const used = this.edgeUsed[side];
-    for (let i = 0; i < 4 && used.some((u) => Math.abs(u - y) < 28); i++) y += 28;
-    used.push(y);
+    const want = ((1 - Math.max(-1, Math.min(1, ey))) / 2) * innerHeight;
+    const row = 26;
+    const place = (side: 'l' | 'r'): number | null => {
+      const top = side === 'l' ? this.lay.lTop : this.lay.rTop;
+      const bot = side === 'l' ? this.lay.lBot : this.lay.rBot;
+      if (bot < top) return null;
+      let y = Math.min(bot, Math.max(top, want));
+      const used = this.edgeUsed[side];
+      for (let i = 0; i < 6 && used.some((u) => Math.abs(u - y) < row); i++) y += row;
+      if (y > bot || used.some((u) => Math.abs(u - y) < row)) {
+        // Below is full: look upwards from the wanted spot.
+        y = Math.min(bot, Math.max(top, want));
+        for (let i = 0; i < 6 && used.some((u) => Math.abs(u - y) < row); i++) y -= row;
+        if (y < top || used.some((u) => Math.abs(u - y) < row)) return null;
+      }
+      used.push(y);
+      return y;
+    };
+    const first: 'l' | 'r' = ex >= 0 ? 'r' : 'l';
+    const second: 'l' | 'r' = first === 'r' ? 'l' : 'r';
+    let side = first;
+    let y = place(first);
+    if (y === null) {
+      side = second;
+      y = place(second);
+    }
+    if (y === null) return false;
     tag.classList.add('edge');
     tag.classList.toggle('l', side === 'l');
     tag.classList.toggle('r', side === 'r');
     tag.style.top = `${y}px`;
-    return side;
+    return true;
   }
   private edgeUsed: { l: number[]; r: number[] } = { l: [], r: [] };
 
+  /** A name tag: fixed children (speech bubble + label), created once; writes only what changed. */
+  private tagEl(key: string, host: HTMLElement, cls: string): HTMLElement {
+    let tag = this.tags.get(key);
+    if (!tag) {
+      tag = document.createElement('div');
+      tag.className = cls;
+      tag.innerHTML = '<span class="say" hidden></span><span class="t"></span>';
+      host.appendChild(tag);
+      this.tags.set(key, tag);
+    }
+    return tag;
+  }
+
+  private setTagText(tag: HTMLElement, text: string, say: string): void {
+    const t = tag.lastElementChild as HTMLElement;
+    if (t.textContent !== text) t.textContent = text;
+    const b = tag.firstElementChild as HTMLElement;
+    if (b.textContent !== say) b.textContent = say;
+    if (b.hidden === !!say) b.hidden = !say;
+  }
+
+  /** Places an on-screen tag over its machine, kept whole on screen; its width is re-read at most twice a second. */
   private onScreenTag(tag: HTMLElement, x: number, y: number): void {
     tag.classList.remove('edge', 'l', 'r');
-    tag.style.left = `${x}px`;
+    const now = performance.now();
+    let w = Number(tag.dataset.w || 0);
+    if (!w || now - Number(tag.dataset.wt || 0) > 500) {
+      w = tag.offsetWidth;
+      tag.dataset.w = String(w);
+      tag.dataset.wt = String(now);
+    }
+    const half = w / 2 + 4;
+    tag.style.left = `${Math.min(innerWidth - half - this.lay.sr, Math.max(half + this.lay.sl, x))}px`;
     tag.style.top = `${y}px`;
   }
 
@@ -957,32 +1090,24 @@ export class ArenaUi {
   private renderHunterTags(g: ArenaGame, host: HTMLElement, v: THREE.Vector3): void {
     const st = g.hunt?.stage();
     const on = !!g.hunt && (st === 'rise' || st === 'chase');
+    const band = Math.max(96, innerHeight * 0.2);
     g.hunt?.hunters.forEach((h, i) => {
-      const key = `hunter-${i}`;
-      let tag = this.tags.get(key);
-      if (!tag) {
-        tag = document.createElement('div');
-        tag.className = 'tag hunter';
-        host.appendChild(tag);
-        this.tags.set(key, tag);
-      }
+      const tag = this.tagEl(`hunter-${i}`, host, 'tag hunter');
       const me = g.local?.alive ? g.local : null;
       const dist = me ? Math.hypot(h.x - me.x, h.z - me.z) : Infinity;
       v.set(h.x, HW.hunterHeight + 0.5, h.z).project(g.camera);
       const onScreen = v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1;
       const [zh, en] = hunterName(h.def);
-      tag.hidden = !on || (!onScreen && dist > 45);
-      if (tag.hidden) return;
-      if (onScreen) {
-        tag.textContent = `☠ BOSS · ${L(zh, en)}`;
-        // Keep the whole label on screen when the boss stands near the edge.
+      let show = on && (onScreen || dist <= 45);
+      if (show && onScreen) {
+        this.setTagText(tag, `☠ BOSS · ${L(zh, en)}`, '');
         // A boss is a threat: its label stays, but below the top HUD band (bosses at the horizon).
-        const half = tag.offsetWidth / 2 + 4;
-        this.onScreenTag(tag, Math.min(innerWidth - half, Math.max(half, ((v.x + 1) / 2) * innerWidth)), Math.max(Math.max(96, innerHeight * 0.2) + 24 + i * 22, ((1 - v.y) / 2) * innerHeight));
-      } else {
-        const side = this.pinToEdge(tag, v);
-        tag.textContent = side === 'l' ? `‹ ☠ ${L(zh, en)} · ${Math.round(dist)} m` : `☠ ${L(zh, en)} · ${Math.round(dist)} m ›`;
+        this.onScreenTag(tag, ((v.x + 1) / 2) * innerWidth, Math.max(band + 24 + i * 22, ((1 - v.y) / 2) * innerHeight));
+      } else if (show) {
+        this.setTagText(tag, `☠ ${L(zh, en)} · ${Math.round(dist)} m`, '');
+        show = this.pinToEdge(tag, v);
       }
+      if (tag.hidden === show) tag.hidden = !show;
     });
   }
 
@@ -1005,49 +1130,34 @@ export class ArenaUi {
     }
     const nearest = new Set(off.sort((p, q) => p.d - q.d).slice(0, 2).map((o) => o.id));
     const topBand = Math.max(96, innerHeight * 0.2);
-    const cs = getComputedStyle(this.el);
-    const safeL = parseFloat(cs.getPropertyValue('padding-left')) || 0;
-    const safeR = parseFloat(cs.getPropertyValue('padding-right')) || 0;
     for (const a of g.actors) {
-      let tag = this.tags.get(a.id);
-      if (!tag) {
-        tag = document.createElement('div');
-        tag.className = 'tag';
-        host.appendChild(tag);
-        this.tags.set(a.id, tag);
-      }
+      const tag = this.tagEl(a.id, host, 'tag');
       const p = proj.get(a.id)!;
       const saying = g.time < a.sayUntil && !!a.say;
       const onScreen = p.z < 1 && Math.abs(p.x) < 1 && Math.abs(p.y) < 1;
       // On-screen labels never sit under the top HUD band (distant rivals near the horizon).
       const clearOfHud = ((1 - p.y) / 2) * innerHeight > topBand + 20;
-      const show = a.alive && (a === g.local ? saying && onScreen : (onScreen && clearOfHud) || nearest.has(a.id));
-      tag.hidden = !show;
-      if (!show) continue;
-      const danger = me ? (g.canEat(a, me) ? ' ⚠' : g.canEat(me, a) ? ' ✓' : '') : '';
-      if (onScreen) {
-        tag.style.background = '';
-        tag.style.borderBottom = `2px solid ${slotColor(a.slot)}`;
-        tag.textContent = a === g.local ? '' : `${a.name} · ${massText(a.mass)}${danger}`;
-        tag.classList.toggle('me', a === g.local);
-        if (saying) {
-          const b = document.createElement('span');
-          b.className = 'say';
-          b.textContent = a.say;
-          tag.prepend(b);
+      let show = a.alive && (a === g.local ? saying && onScreen : (onScreen && clearOfHud) || nearest.has(a.id));
+      if (show) {
+        const danger = me ? (g.canEat(a, me) ? ' ⚠' : g.canEat(me, a) ? ' ✓' : '') : '';
+        const color = slotColor(a.slot);
+        if (onScreen) {
+          if (tag.style.background) tag.style.background = '';
+          if (!tag.style.borderBottom) tag.style.borderBottom = `2px solid ${color}`;
+          tag.classList.toggle('me', a === g.local);
+          this.setTagText(tag, a === g.local ? '' : `${a.name} · ${massText(a.mass)}${danger}`, saying ? (a.say ?? '') : '');
+          this.onScreenTag(tag, ((p.x + 1) / 2) * innerWidth, ((1 - p.y) / 2) * innerHeight);
+        } else {
+          // Off screen: a pill in the rival's colour on the side it is on (arrow drawn by CSS).
+          v.set(p.x, p.y, p.z);
+          tag.classList.remove('me');
+          if (!tag.style.background) tag.style.background = color;
+          if (tag.style.borderBottom) tag.style.borderBottom = '';
+          this.setTagText(tag, `${a.name}${danger}`, '');
+          show = this.pinToEdge(tag, v);
         }
-        // Keep the whole label on screen (inside the side safe areas) when the machine is near an edge.
-        const half = tag.offsetWidth / 2 + 4;
-        this.onScreenTag(tag, Math.min(innerWidth - half - safeR, Math.max(half + safeL, ((p.x + 1) / 2) * innerWidth)), ((1 - p.y) / 2) * innerHeight);
-      } else {
-        // Off screen: a pill in the rival's colour on the side it is on.
-        v.set(p.x, p.y, p.z);
-        tag.classList.remove('me');
-        tag.style.background = slotColor(a.slot);
-        tag.style.borderBottom = '';
-        const side = this.pinToEdge(tag, v);
-        tag.textContent = side === 'l' ? `‹ ${a.name}${danger}` : `${a.name}${danger} ›`;
       }
+      if (tag.hidden === show) tag.hidden = !show;
     }
   }
 
@@ -1065,8 +1175,12 @@ export class ArenaUi {
     const mine = localId ? standings.find((x) => x.id === localId) : undefined;
     const hunt = isHalloween(s.match.city ?? s.city);
     const host = s.isHost();
-    const homeAction = this.onHub ? 'home' : host ? 'lobby' : '';
-    const homeLabel = this.onHub ? L('主页', 'Home') : L('大厅', 'Lobby');
+    // With friends in the room the host's way out is the lobby (Home would leave the room and strand
+    // them); Home is for solo / AI-only rounds and for guests.
+    const friends = s.match.roster.some((r) => r.kind === 'player' && r.id !== s.selfId());
+    const toLobby = host && (friends || !this.onHub);
+    const homeAction = toLobby ? 'lobby' : this.onHub ? 'home' : '';
+    const homeLabel = toLobby ? L('大厅', 'Lobby') : L('主页', 'Home');
     this.results.hidden = false;
     const rankNo = mine?.rank ?? 0;
     const tiles = mine
@@ -1111,7 +1225,7 @@ export class ArenaUi {
     if (homeAction) {
       const home = Object.assign(document.createElement('button'), { className: 'btn glass', textContent: homeLabel });
       home.dataset.a = homeAction;
-      home.onclick = () => (this.onHub ? this.onHub() : this.session.toLobby());
+      home.onclick = () => (toLobby ? this.session.toLobby() : this.onHub?.());
       acts.appendChild(home);
     }
     const again = this.results.querySelector('[data-a="again"]') as HTMLButtonElement | null;
@@ -1145,6 +1259,10 @@ export class ArenaUi {
     window.clearTimeout(this.fanTimer);
     this.tickerAnim = null;
     this.tickerRank = -1;
+    this.bannerUntil = 0;
+    this.pending = null;
+    this.boardRows = 0;
+    this.lay.dirty = true;
     this.lastCombo = 0;
     this.cuBracket = 0;
     this.cuAt = -1e9;
