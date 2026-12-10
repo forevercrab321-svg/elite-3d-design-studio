@@ -213,8 +213,12 @@ export class ArenaGame {
   private spectate = 0;
   /** Where each object started (refill puts it back there) and which ones may refill. */
   private readonly homes: { x: number; y: number; z: number; yaw: number }[] = [];
-  /** Camera yaw and stick direction latched when the touch joystick was pushed. */
-  private stickLatch: { yaw: number } | null = null;
+  /**
+   * Touch joystick frame: the camera yaw the stick is read against, latched while a direction is
+   * held (so the camera swinging behind the machine never rotates the held direction), plus the
+   * last thumb angle and a smoothed thumb turn speed (a deliberate swing re-reads the screen).
+   */
+  private stickLatch: { yaw: number; ang: number; w: number } | null = null;
   private readonly refillable = new Set<number>();
   private readonly absorbedAt = new Map<number, number>();
 
@@ -445,7 +449,11 @@ export class ArenaGame {
     this.world.refreshGrid();
     // Chase camera only while the local machine is being driven from the keyboard (not while spectating).
     this.rig.chase = !!intents.tank && !!this.local?.alive && playing;
+    // Touch play (the stick flag is only reported by real input, not the autopilot): spring camera.
+    this.rig.touch = intents.stick !== undefined && !intents.tank && !!this.local?.alive && playing;
+    this.rig.stickHeld = this.rig.touch && !!intents.stick;
     if (!this.local?.alive || !intents.stick) this.stickLatch = null;
+    this.input.setActive(playing && !!this.local?.alive);
     for (const a of this.actors) {
       if (a.kind === 'remote' || (a.kind === 'bot' && !a.owned)) {
         this.followNetwork(a, dt);
@@ -462,21 +470,29 @@ export class ArenaGame {
           // Camera-relative joystick intents → world direction. While the stick is held its frame is
           // latched: the camera swinging behind the machine must not rotate the direction being held
           // (that feedback made the machine circle). The latch takes the camera's yaw on a fresh push
-          // or a camera orbit, and eases over to it only while the stick points up the screen, where
-          // camera, heading and target all converge on the same direction.
+          // or a camera orbit; it eases over to it while the stick points up the screen (camera,
+          // heading and target all converge there), and a deliberate thumb swing re-reads the
+          // screen: after holding "right" while the camera swung round, swinging the thumb "up"
+          // means up on the screen as it is now, not up on the screen as it was.
           let yaw = this.rig.controlYaw;
-          const held = Math.hypot(intents.forward, intents.right) > 0.2;
+          const held = Math.hypot(intents.forward, intents.right) > 0.01; // Input applies the dead zone
           if (intents.stick && held) {
-            if (!this.stickLatch || this.rig.sinceDrag < 0.1) this.stickLatch = { yaw };
-            else if (Math.abs(Math.atan2(intents.right, intents.forward)) < 0.5) {
-              const d = Math.atan2(Math.sin(yaw - this.stickLatch.yaw), Math.cos(yaw - this.stickLatch.yaw));
-              this.stickLatch.yaw += d * Math.min(1, MC.stickRelatchRate * dt);
+            const ang = Math.atan2(intents.right, intents.forward);
+            const lat = this.stickLatch;
+            if (!lat || this.rig.sinceDrag < 0.1) this.stickLatch = { yaw, ang, w: 0 };
+            else {
+              const swept = Math.abs(Math.atan2(Math.sin(ang - lat.ang), Math.cos(ang - lat.ang)));
+              lat.ang = ang;
+              lat.w += (swept / dt - lat.w) * Math.min(1, 20 * dt);
+              let k = Math.abs(ang) < 0.5 ? Math.min(1, MC.stickRelatchRate * dt) : 0;
+              if (lat.w > MC.stickFlickSpeed) k = Math.max(k, Math.min(1, swept / MC.stickRelatchAngle));
+              lat.yaw += Math.atan2(Math.sin(yaw - lat.yaw), Math.cos(yaw - lat.yaw)) * k;
             }
-            yaw = this.stickLatch.yaw;
+            yaw = this.stickLatch!.yaw;
           } else this.stickLatch = null;
           const sy = Math.sin(yaw);
           const cy = Math.cos(yaw);
-          this.moveActor(a, dt, -sy * intents.forward + cy * intents.right, -cy * intents.forward - sy * intents.right, intents.dash);
+          this.moveActor(a, dt, -sy * intents.forward + cy * intents.right, -cy * intents.forward - sy * intents.right, intents.dash, !!intents.stick);
         }
       } else if (a.bot) {
         const i = a.bot.intents(this, a);
@@ -595,6 +611,7 @@ export class ArenaGame {
   private updateDash(a: Actor, dt: number, dash: boolean, stunned: boolean): void {
     const cooling = a.dashCooldown > 0;
     a.dashCooldown = Math.max(0, a.dashCooldown - dt);
+    if (a.kind === 'local') this.input.setDashCharge(1 - a.dashCooldown / (MC.dash.cooldown * a.vehicle.dashCooldown));
     if (cooling && a.dashCooldown <= 0 && a.kind === 'local') {
       a.model.blink(); // feel: dash is ready again
       this.onEvent?.({ kind: 'dashReady' });
@@ -650,11 +667,18 @@ export class ArenaGame {
     a.z = r.z;
   }
 
-  private moveActor(a: Actor, dt: number, wx: number, wz: number, dash: boolean): void {
+  /**
+   * Drive towards a world direction (joystick, AI, autopilot). The heading turns at up to the turn
+   * rate and lands exactly on the target (time-optimal, no overshoot, no wobble). `fine`: a human
+   * thumb — a light touch near the stick centre turns proportionally slower, so a resting or
+   * barely-moved thumb never snaps the machine round.
+   */
+  private moveActor(a: Actor, dt: number, wx: number, wz: number, dash: boolean, fine = false): void {
     const massLog = Math.log(a.mass / growthConfig.startMass);
     const top = this.topSpeed(a);
     const accel = (top / (MC.accelSeconds * (1 + MC.accelMassDrag * massLog))) * a.vehicle.accel;
-    const turnRate = (MC.baseTurnRate / (1 + MC.turnMassDrag * massLog)) * a.vehicle.turn;
+    let turnRate = (MC.baseTurnRate / (1 + MC.turnMassDrag * massLog)) * a.vehicle.turn;
+    if (fine) turnRate *= THREE.MathUtils.clamp(Math.hypot(wx, wz) / MC.stick.fineTurn, 0.3, 1);
     const stunned = this.matchTime < a.stunUntil;
     let mag = stunned ? 0 : Math.min(1, Math.hypot(wx, wz));
     this.updateDash(a, dt, dash, stunned);
@@ -1389,6 +1413,7 @@ export class ArenaGame {
   }
 
   dispose(): void {
+    this.input.setActive(false);
     if (this.atmosphere) {
       this.scene.remove(this.atmosphere.root);
       this.atmosphere.dispose();

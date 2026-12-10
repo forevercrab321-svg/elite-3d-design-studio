@@ -37,6 +37,20 @@ export const movementConfig = {
   reverseSpeedRatio: 0.55, // reverse top speed / forward top speed
   reverseSteerBlend: 0.3, // steering fully mirrors at this fraction of top speed in reverse
   stickRelatchRate: 3, // 1/s: joystick frame eases to the camera while the stick points up the screen
+  // A deliberate thumb swing re-reads the screen: the stick frame moves to the camera by the angle the
+  // thumb swept / stickRelatchAngle, counted only while the thumb turns faster than stickFlickSpeed
+  // (a resting or slowly drifting thumb keeps the frame latched, so holding a direction never orbits).
+  stickRelatchAngle: 0.6, // rad of thumb sweep for a full re-latch
+  stickFlickSpeed: 2, // rad/s of thumb rotation that counts as a deliberate swing
+  /** Touch joystick geometry and response (Input.ts). */
+  stick: {
+    radius: 60, // CSS px from the centre to full throw
+    deadZone: 0.12, // fraction of the radius that reads as no input (a resting thumb)
+    saturation: 0.7, // fraction of the radius that already gives full speed (a comfortable thumb throw)
+    curve: 1.3, // response exponent between dead zone and saturation: fine control near the centre
+    zone: 0.45, // left fraction of the screen where a touch places the joystick
+    fineTurn: 0.35, // below this output the turn rate scales down (a light touch steers gently)
+  },
   brakeFactor: 2.4, // S while rolling forward brakes this much harder than coasting
   dash: { speedMultiplier: 2.1, duration: 0.28, cooldown: 1.1 },
 } as const;
@@ -77,6 +91,10 @@ export const cameraConfig = {
   // Keyboard driving: the camera stays behind the machine like a chase cam.
   chaseAlignDelay: 0.35, // s after a mouse drag before it swings back
   chaseAlignRate: 4,
+  // Touch joystick: the camera re-centres behind the heading on a critically damped spring
+  // (eases in and out, never overshoots). While the stick is released it scales with speed.
+  touchAlignOmega: 4.5, // rad/s natural frequency (≈ 0.75 s to re-centre after a 90° turn)
+  touchAlignDelay: 0.8, // s after a camera drag before the spring takes over again
   // First-person camera (toggle V / 🎥): eye in the cab, FOV opens with speed.
   fpEyeHeight: 0.62, // × diameter above the ground
   fpEyeForward: 0.38, // × diameter ahead of the machine centre (front of the cab)
