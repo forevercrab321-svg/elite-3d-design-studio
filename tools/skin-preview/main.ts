@@ -18,8 +18,12 @@ const tier = Number(q.get('tier') ?? 1);
 const view = q.get('view') ?? 'chase';
 const hatId = hatById(q.get('hat') ?? 'none').id;
 const look = (q.get('look') ?? 'collector') as VehicleLook;
+// ?only=<skin id>&alpha=1: one machine on a transparent background (garage art for UI mockups).
+const only = q.get('only');
+const alpha = q.get('alpha') === '1';
+if (alpha) document.documentElement.style.background = document.body.style.background = 'transparent';
 const W = 1600, H = 900;
-const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha });
 renderer.setSize(W, H);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.AgXToneMapping;
@@ -27,7 +31,7 @@ renderer.shadowMap.enabled = true;
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xb9c4cf);
+if (!alpha) scene.background = new THREE.Color(0xb9c4cf);
 scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.6;
 scene.add(new THREE.HemisphereLight(0xdfe8f5, 0x5a5048, 1.1));
@@ -40,10 +44,10 @@ scene.add(sun);
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: 0x8a8d90, roughness: 0.95 }));
 ground.rotation.x = -Math.PI / 2;
 ground.receiveShadow = true;
-scene.add(ground);
+if (!alpha) scene.add(ground);
 
 const lib = new MaterialLibrary(buildTextureKit(512, 4), 'high');
-const skins = SKINS.filter((s) => s.id === 'stock' || s.kit || s.pattern);
+const skins = only ? SKINS.filter((s) => s.id === only) : SKINS.filter((s) => s.id === 'stock' || s.kit || s.pattern);
 const cols = 4;
 const gap = 2.6;
 const items: { m: PlayerModel; kit: BodyKit | null; hat: Hat | null; eyes: GooglyEyes; x: number; z: number }[] = [];
@@ -54,8 +58,8 @@ skins.forEach((s, i) => {
   const kit = s.kit ? new BodyKit(m.root, s.kit) : null;
   const hat = hatId === 'none' ? null : new Hat(m.root, hatId);
   scene.add(m.root);
-  const x = ((i % cols) - (cols - 1) / 2) * gap;
-  const z = Math.floor(i / cols) * gap * 0.95;
+  const x = only ? 0 : ((i % cols) - (cols - 1) / 2) * gap;
+  const z = only ? 0 : Math.floor(i / cols) * gap * 0.95;
   items.push({ m, kit, hat, eyes, x, z });
   // Name card under each machine.
   const c = document.createElement('canvas');
@@ -71,7 +75,7 @@ skins.forEach((s, i) => {
   const label = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.36), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true }));
   label.rotation.x = -Math.PI / 2;
   label.position.set(x, 0.01, z + 0.95);
-  scene.add(label);
+  if (!only) scene.add(label);
 });
 // Heading: chase view looks at the back (heading 0 faces −Z away from a camera at +Z).
 const heading = view === 'front' ? Math.PI - 0.5 : view === 'side' ? Math.PI / 2 : 0.45;
@@ -89,6 +93,12 @@ const cam = new THREE.PerspectiveCamera(30, W / H, 0.1, 200);
 // Close enough that each machine fills its cell; the side view looks along the rows.
 cam.position.set(0, 6.2, 11.5);
 cam.lookAt(0, 0.3, 2.4);
+if (only) {
+  cam.fov = 22;
+  cam.position.set(3.2, 2.4, 4.6);
+  cam.lookAt(0, 0.55, 0);
+  cam.updateProjectionMatrix();
+}
 renderer.render(scene, cam);
 const info = renderer.info.render;
 (window as unknown as Record<string, unknown>).__stats = { calls: info.calls, triangles: info.triangles, skins: skins.length };
