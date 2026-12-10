@@ -17,10 +17,10 @@ import { channels, copyText, isPhone, openOut, qrSvg, type ShareChannel } from '
  */
 const CSS = `
 #arena .panel { position: absolute; inset: 0; display: grid; place-items: center; padding: calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left)); background: rgba(8,9,10,.6); pointer-events: auto; z-index: 3; }
-#arena .panel .card { width: min(720px, 100%); max-height: 92vh; overflow-y: auto; padding: 20px 22px; border-radius: 16px; background: rgba(20,21,23,.96); box-shadow: 0 30px 80px rgba(0,0,0,.5); }
+#arena .panel .card { width: min(720px, 100%); max-height: 92vh; overflow-y: auto; box-sizing: border-box; padding: 20px 22px; border-radius: 16px; background: rgba(20,21,23,.96); border: 1px solid rgba(255,255,255,.12); box-shadow: 0 30px 80px rgba(0,0,0,.5); animation: ge-rise .18s ease-out; }
 #arena .panel .hd { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
 #arena .panel h2 { margin: 0; font-size: 22px; font-weight: 900; letter-spacing: .08em; }
-#arena .panel .x { border: 0; background: rgba(255,255,255,.08); color: inherit; border-radius: 12px; width: 44px; height: 44px; font-size: 18px; flex-shrink: 0; }
+#arena .panel .x { border: 0; background: rgba(255,255,255,.08); color: inherit; border-radius: 50%; width: 44px; height: 44px; font-size: 18px; flex-shrink: 0; }
 #arena .panel .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-bottom: 18px; }
 #arena .panel .item { display: grid; gap: 6px; justify-items: center; text-align: center; border: 1px solid rgba(255,255,255,.08); background: rgba(255,255,255,.04); color: inherit; border-radius: 12px; padding: 12px 10px; }
 #arena .panel .item[aria-pressed="true"] { border-color: #ffb347; background: rgba(255,179,71,.12); }
@@ -38,6 +38,8 @@ const CSS = `
 #arena .panel .note { font-size: 11.5px; opacity: .78; line-height: 1.6; }
 #arena .panel .set { display: grid; grid-template-columns: 110px 1fr 44px; gap: 12px; align-items: center; margin-bottom: 14px; font-size: 13px; font-weight: 700; }
 #arena .panel .set input[type=range] { width: 100%; accent-color: #ffb347; pointer-events: auto; }
+#arena .panel .set input.nick { width: 100%; min-width: 0; min-height: 44px; box-sizing: border-box; font: inherit; font-size: 14px; color: inherit; padding: 6px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,.18); background: rgba(0,0,0,.3); pointer-events: auto; }
+#arena .panel .h { font-size: 12.5px; font-weight: 800; letter-spacing: .14em; color: rgba(242,239,232,.78); margin: 2px 2px 10px; }
 #arena .panel .langs { display: flex; gap: 8px; }
 #arena .panel .links { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 18px; font-size: 12px; }
 #arena .panel .links a { color: #ffb347; }
@@ -74,6 +76,8 @@ export interface PanelHooks {
   volumes(music: number, sfx: number): void;
   /** Coins changed (the lobby shows the balance). */
   changed(): void;
+  /** The player's nickname (auto-generated; editing it is optional and lives in settings). */
+  nickname?: { get(): string; set(name: string): string };
 }
 
 export class ArenaPanels {
@@ -241,6 +245,7 @@ export class ArenaPanels {
     const pct = (v: number) => `${Math.round(v * 100)}%`;
     this.el.innerHTML = `<div class="card" role="dialog" aria-label="${L('设置', 'Settings')}" style="width:min(480px,100%)">
       <div class="hd"><h2>⚙ ${L('设置', 'SETTINGS')}</h2><button class="x" aria-label="${L('关闭', 'Close')}">✕</button></div>
+      ${this.hooks.nickname ? `<label class="set">${L('昵称', 'Name')}<input class="nick" maxlength="16" aria-label="${L('昵称', 'Name')}"><span></span></label>` : ''}
       <label class="set">${L('音乐', 'Music')}<input type="range" min="0" max="100" step="5" data-k="music" value="${Math.round(s.music * 100)}"><span>${pct(s.music)}</span></label>
       <label class="set">${L('音效', 'Sound FX')}<input type="range" min="0" max="100" step="5" data-k="sfx" value="${Math.round(s.sfx * 100)}"><span>${pct(s.sfx)}</span></label>
       <div class="set">${L('语言', 'Language')}<div class="langs"><button class="btn${lang === 'zh' ? ' primary' : ''}" data-lang="zh">中文</button><button class="btn${lang === 'en' ? ' primary' : ''}" data-lang="en">English</button></div><span></span></div>
@@ -249,6 +254,12 @@ export class ArenaPanels {
     </div>`;
     this.el.hidden = false;
     (this.el.querySelector('.x') as HTMLButtonElement).onclick = () => this.close();
+    const nick = this.el.querySelector('input.nick') as HTMLInputElement | null;
+    if (nick && this.hooks.nickname) {
+      const hk = this.hooks.nickname;
+      nick.value = hk.get();
+      nick.onchange = () => (nick.value = hk.set(nick.value));
+    }
     this.el.querySelectorAll<HTMLInputElement>('input[type=range]').forEach((r) => {
       r.oninput = () => {
         const v = Number(r.value) / 100;
