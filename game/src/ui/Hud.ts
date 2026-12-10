@@ -115,9 +115,13 @@ export class Hud {
 
   /** `legend` replaces the controls line (the arena has a camera toggle instead of restart). */
   constructor(legend?: string) {
-    const style = document.createElement('style');
-    style.textContent = CSS;
-    document.head.appendChild(style);
+    // One stylesheet per page: a Hud is built per preview and per round (rematch loops, city picker).
+    if (!document.getElementById('ge-hud-css')) {
+      const style = document.createElement('style');
+      style.id = 'ge-hud-css';
+      style.textContent = CSS;
+      document.head.appendChild(style);
+    }
     this.el.id = 'hud';
     this.el.innerHTML = `
       <div class="obj"><div class="label">${L('目标', 'Objective')}</div><div class="txt"></div><div class="bar"><i></i></div></div>

@@ -353,7 +353,9 @@ export async function runArena(ctx: AppContext): Promise<void> {
     ui.hub = hub;
     hub.onChange(() => ui.updateHubCount());
     // Back to the room browser: a fresh page without the room (the room hears our goodbye on pagehide).
-    if (net.kind === 'online' || net.kind === 'solo')
+    // Only where a home exists: CrazyGames (directToRoom) reloads straight into a new room, so a
+    // "Home" button there would mislead.
+    if ((net.kind === 'online' || net.kind === 'solo') && !portal.directToRoom)
       ui.onHub = () => {
         track('room_browser_back', { phase: session.match.ph });
         const u = new URL(location.href);
@@ -460,7 +462,9 @@ export async function runArena(ctx: AppContext): Promise<void> {
       ui.panels.close();
       return true;
     }
+    if (ui.closeSheet()) return true; // lobby change-city / change-vehicle sheet
     if (game && session.match.ph !== 'lobby') {
+      ui.closeFan();
       const solo = net?.kind === 'solo';
       portal.onPause?.(); // freezes a solo round and holds the audio while the card is up
       void confirmDialog({

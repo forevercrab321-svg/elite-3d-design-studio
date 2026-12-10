@@ -645,7 +645,9 @@ export class ArenaUi {
     this.renderTags(g);
     // The minimap is desktop-only (hidden on touch): never draw it when it is not shown.
     const map = this.overlay.querySelector('canvas.map') as HTMLCanvasElement | null;
-    if (map && map.offsetParent !== null && performance.now() - this.mapAt > 90) {
+    // Visibility comes from measure() (layout pass only when dirty): reading offsetParent here
+    // would force a reflow every frame right after renderTags' style writes.
+    if (map && this.lay.map && performance.now() - this.mapAt > 90) {
       this.mapAt = performance.now();
       this.renderMap(g);
     }
@@ -686,6 +688,19 @@ export class ArenaUi {
     this.lay.dirty = true;
     (this.overlay.querySelector('.revive') as HTMLButtonElement).onclick = () => this.onRevive?.();
     (this.overlay.querySelector('.warm button') as HTMLButtonElement).onclick = () => this.onShare?.();
+  }
+
+  /** Back button: close the lobby's change-city / change-vehicle sheet if it is open. */
+  closeSheet(): boolean {
+    if (!this.sheet) return false;
+    this.sheet = null;
+    this.renderLobby();
+    return true;
+  }
+
+  /** Back button / leave card: fold the emote fan away. */
+  closeFan(): void {
+    this.setFan(false);
   }
 
   /** Open / close the emote fan (auto-closes after a few seconds untouched). */
@@ -974,7 +989,7 @@ export class ArenaUi {
    * rows, status chip, warm-up pill, power-up chips): safe-area insets, the free vertical band on each
    * side for off-screen pills, and where the event line goes. Never read per frame.
    */
-  private lay = { dirty: true, sl: 0, sr: 0, coarse: false, lTop: 0, lBot: 0, rTop: 0, rBot: 0, tickTop: 0, tickW: 0 };
+  private lay = { dirty: true, map: false, sl: 0, sr: 0, coarse: false, lTop: 0, lBot: 0, rTop: 0, rBot: 0, tickTop: 0, tickW: 0 };
 
   private measure(): void {
     const L0 = this.lay;
@@ -993,6 +1008,7 @@ export class ArenaUi {
     };
     const board = bottom('.board');
     const map = bottom('canvas.map');
+    L0.map = map > 0;
     const cluster = bottom('#hud .panel', document);
     const pw = bottom('.pw');
     const topc = bottom('.topc');

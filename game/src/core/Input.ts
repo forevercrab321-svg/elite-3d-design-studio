@@ -70,6 +70,8 @@ export class Input {
   private dragId = -1;
   /** A round is running with a living local machine (set by the game each step): shows the idle hint. */
   private active = false;
+  /** True once a mode reports round state through setActive (the arena; story mode never does). */
+  private gated = false;
   /** The joystick has been used this session: the idle hint ring is no longer needed. */
   private stickUsed = false;
   private dashCharge = 1;
@@ -104,7 +106,8 @@ export class Input {
       } catch {
         /* the pointer may already be gone */
       }
-      if (e.pointerType === 'touch' && e.clientX < innerWidth * S.zone && this.stick.id < 0) {
+      // In the arena (which reports setActive) no stick while dead / spectating / between rounds.
+      if (e.pointerType === 'touch' && e.clientX < innerWidth * S.zone && this.stick.id < 0 && (this.active || !this.gated)) {
         this.ensureTouchUi();
         // Keep the whole ring inside the safe area: a thumb landing in the notch zone gets its base
         // nudged inwards (the offset reads as a small push towards the edge, which is what it means).
@@ -259,6 +262,7 @@ export class Input {
 
   /** The game reports whether a round is live for the local machine (shows the first-touch hint). */
   setActive(on: boolean): void {
+    this.gated = true;
     if (on === this.active) return;
     this.active = on;
     if (!on) {
