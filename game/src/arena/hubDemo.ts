@@ -40,7 +40,7 @@ export function demoHub(state: string | null): HubLike {
   };
   return {
     view,
-    onChange() {},
+    onChange: () => () => undefined,
     whenReady: (ms) => new Promise((r) => setTimeout(r, Math.min(ms, 400))),
     setSource(fn) {
       source = fn;

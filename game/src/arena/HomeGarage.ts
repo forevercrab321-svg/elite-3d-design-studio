@@ -24,6 +24,9 @@ import { GooglyEyes } from './comedy';
 const PAD_COLOR = 0xffb347; // --ge-accent
 /** Pad offset from the spawn, sideways (m). */
 const SIDE_STEP = 1.6;
+/** The idle pose: front three-quarter (rad off straight-at-camera), swaying ± FACE_SWAY. */
+const FACE_TURN = 0.55;
+const FACE_SWAY = 0.45;
 /** Props hidden within this radius of the pad (m), and in a strip this wide (m) back past the camera. */
 const CLEAR_R = 2.4;
 const CLEAR_STRIP = 1.6;
@@ -41,12 +44,16 @@ export class HomeGarage {
   private readonly y: number;
   /** Display size: the real starting diameter (the cans around the pad give the scale). */
   private readonly d = diameterForMass(growthConfig.startMass);
-  private heading = 0.6;
+  /** Heading that points the machine's front at the camera (set from the pad → camera direction). */
+  private readonly face: number;
+  private heading = 0;
   private t = 0;
   /** A short spring "hop" when the machine changes (squash on landing). */
   private hop = 0;
-  /** Drag-to-spin velocity (rad/s) added on top of the idle turn. */
-  private spin = 0;
+  /** Drag offset (rad) on top of the idle sway; springs back to the front three-quarter after a drag. */
+  private drag = 0;
+  private dragV = 0;
+  private dragging = false;
   /** The preview camera's own field of view, given back on dispose (the lobby flyover uses it). */
   private readonly fov0: number;
 
@@ -64,6 +71,10 @@ export class HomeGarage {
     this.x = s.x - o.z * SIDE_STEP;
     this.z = s.z + o.x * SIDE_STEP;
     this.y = city.groundHeight(this.x, this.z);
+    // Forward is (−sin h, −cos h): face the camera, which sits on the pad's outward side.
+    const out = this.outward();
+    this.face = Math.atan2(-out.x, -out.y);
+    this.heading = this.face + FACE_TURN;
     this.root.name = 'HOME_Garage';
     // Pad: a soft radial glow on the ground and a thin bright rim (unlit, no AO, no shadows).
     this.pad = new THREE.Group();
@@ -120,9 +131,16 @@ export class HomeGarage {
     }
   }
 
-  /** Drag on the stage spins the machine (px of horizontal drag → angular velocity). */
+  /** Drag on the stage turns the machine (px of horizontal drag); it eases back when let go. */
   nudge(px: number): void {
-    this.spin = THREE.MathUtils.clamp(this.spin + px * 0.02, -9, 9);
+    this.dragging = true;
+    this.drag = THREE.MathUtils.clamp(this.drag + px * 0.012, -Math.PI, Math.PI);
+    this.dragV = 0;
+  }
+
+  /** The drag ended: spring back to the showroom pose. */
+  release(): void {
+    this.dragging = false;
   }
 
   /**
@@ -131,16 +149,19 @@ export class HomeGarage {
    */
   update(dt: number, fx: number, fy: number, w: number, h: number): void {
     this.t += dt;
-    this.spin *= Math.exp(-2.5 * dt);
-    this.heading += dt * (0.32 + this.spin);
+    if (!this.dragging) {
+      // Critically damped spring back to 0 (no overshoot past the front).
+      const k = 18;
+      this.dragV += (-k * this.drag - 2 * Math.sqrt(k) * this.dragV) * dt;
+      this.drag += this.dragV * dt;
+    }
+    this.heading = this.face + FACE_TURN + FACE_SWAY * Math.sin(this.t * 0.5) + this.drag;
     this.hop = Math.max(0, this.hop - dt * 3.2);
     this.pose(dt);
     this.padGlow.opacity = 0.85 + Math.sin(this.t * 1.6) * 0.15;
     // Camera: low, behind the spawn on the side away from the centre, looking in over the pad.
     const d = this.d;
-    const out = new THREE.Vector2(this.x, this.z);
-    if (out.lengthSq() < 1) out.set(0, 1);
-    out.normalize();
+    const out = this.outward();
     const cam = this.camera;
     const narrow = w / Math.max(1, h) < 1.2; // portrait: pull back so the machine fits the width
     const dist = d * (narrow ? 6.2 : h > 520 ? 5.0 : 4.3); // desktop: a little more city around it
@@ -150,7 +171,7 @@ export class HomeGarage {
     // Shift the projection so the pad lands at (fx, fy) of the screen.
     const ox = Math.round((0.5 - fx) * w);
     const oy = Math.round((0.5 - fy) * h);
-    if (!cam.view || cam.view.offsetX !== ox || cam.view.offsetY !== oy || cam.view.fullWidth !== w || cam.view.fullHeight !== h) cam.setViewOffset(w, h, ox, oy, w, h);
+    if (!cam.view?.enabled || cam.view.offsetX !== ox || cam.view.offsetY !== oy || cam.view.fullWidth !== w || cam.view.fullHeight !== h) cam.setViewOffset(w, h, ox, oy, w, h);
     cam.aspect = w / Math.max(1, h);
     cam.updateProjectionMatrix();
   }
@@ -185,6 +206,8 @@ export class HomeGarage {
     m.update(dt, this.d, 0, this.heading, this.x, this.z, 0, this.y + lift);
     m.root.position.y = this.y + lift; // no ground-follow lag on the pad
     this.eyes?.place(1);
+    // In a round the eyes look back at the chase camera; on the home they look out of the front at you.
+    this.eyes?.group.rotation.set(-0.2, 0, 0, 'YXZ');
     this.eyes?.update(dt, 0, this.heading, this.d, 0);
     this.kit?.place(1);
     this.kit?.update(dt);
@@ -200,10 +223,15 @@ export class HomeGarage {
    * low camera and the machine. Parked cars and anything bigger stay (they are the backdrop). The
    * preview world is never simulated, so this only changes what the home screen draws.
    */
-  private clearStage(): void {
+  /** Unit vector from the city centre out through the pad: the camera sits on this side. */
+  private outward(): THREE.Vector2 {
     const out = new THREE.Vector2(this.x, this.z);
     if (out.lengthSq() < 1) out.set(0, 1);
-    out.normalize();
+    return out.normalize();
+  }
+
+  private clearStage(): void {
+    const out = this.outward();
     const reach = CLEAR_R + this.d * 8;
     for (const o of this.world.objects) {
       if (o.state !== 'idle' || o.def.objectClass > 4) continue;
@@ -222,13 +250,33 @@ export class HomeGarage {
     this.world.syncInstances();
   }
 
+  /**
+   * Free the machine. Geometry is per instance. Materials: only the ones this machine made for
+   * itself — PlayerModel's MAT_Player_* (shell, gunmetal, hazard + its three cloned textures,
+   * intake glow) and the googly eyes' two. MaterialLibrary roles, the cached livery textures and
+   * the BodyKit / Hat module material caches are shared and stay.
+   */
   private removeModel(): void {
     if (!this.model) return;
     this.root.remove(this.model.root);
+    const own = new Set<THREE.Material>();
+    this.eyes?.group.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh) own.add(m.material as THREE.Material);
+    });
     this.model.root.traverse((o) => {
       const m = o as THREE.Mesh;
-      if (m.isMesh) m.geometry?.dispose();
+      if (!m.isMesh) return;
+      m.geometry?.dispose();
+      for (const mat of Array.isArray(m.material) ? m.material : [m.material]) if (mat.name.startsWith('MAT_Player_')) own.add(mat);
     });
+    for (const mat of own) {
+      if (mat.name === 'MAT_Player_Hazard') {
+        const h = mat as THREE.MeshStandardMaterial;
+        for (const t of [h.map, h.normalMap, h.roughnessMap]) t?.dispose();
+      }
+      mat.dispose();
+    }
     this.model = null;
     this.eyes = null;
     this.kit = null;

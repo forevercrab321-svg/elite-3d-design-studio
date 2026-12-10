@@ -226,6 +226,8 @@ export interface HubUiHooks {
   setCity(id: string): void;
   /** Horizontal drag on the stage (px): spins the 3D machine. */
   spin?(px: number): void;
+  /** The drag ended (the machine eases back to its pose). */
+  spinEnd?(): void;
   /** Music / SFX volumes changed in settings. */
   volumes?(music: number, sfx: number): void;
   /** Shop panel hooks (the shop is the lobby's own panel, hosted on the home). */
@@ -267,6 +269,7 @@ export class HubUi {
   private panelHost: HTMLElement | null = null;
   private panels: ArenaPanels | null = null;
   private readonly onKey = (e: KeyboardEvent) => this.key(e);
+  private readonly offHub: () => void;
 
   constructor(
     private readonly hub: HubLike,
@@ -348,7 +351,7 @@ export class HubUi {
     this.renderCity();
     this.renderCoins();
     this.render();
-    hub.onChange(() => this.render());
+    this.offHub = hub.onChange(() => this.render());
     addEventListener('keydown', this.onKey);
     // "ends in ~N s" counts down between announcements.
     this.clock = window.setInterval(() => this.tickEta(), 1000);
@@ -365,6 +368,7 @@ export class HubUi {
   dispose(): void {
     this.resolve = null;
     window.clearInterval(this.clock);
+    this.offHub();
     removeEventListener('keydown', this.onKey);
     this.releasePanels();
     this.el.remove();
@@ -518,7 +522,10 @@ export class HubUi {
       this.hooks.spin?.(e.clientX - lastX);
       lastX = e.clientX;
     });
-    const end = () => (lastX = null);
+    const end = () => {
+      if (lastX !== null) this.hooks.spinEnd?.();
+      lastX = null;
+    };
     stage.addEventListener('pointerup', end);
     stage.addEventListener('pointercancel', end);
     stage.addEventListener('lostpointercapture', end);

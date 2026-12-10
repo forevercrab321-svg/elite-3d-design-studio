@@ -209,10 +209,14 @@ export async function runArena(ctx: AppContext): Promise<void> {
       setCity: (id) => {
         homeCity = id;
         saveHome('grow-arena-city', id);
+        // The garage lives in the old preview's scene: take it down before that scene is disposed.
+        garage?.dispose();
+        garage = null;
         buildPreview(id);
         newGarage();
       },
       spin: (px) => garage?.nudge(px),
+      spinEnd: () => garage?.release(),
       volumes: (music, sfx) => audio?.setVolumes(music, sfx),
       panels: {
         equipped: () => looks(),
@@ -329,6 +333,12 @@ export async function runArena(ctx: AppContext): Promise<void> {
   if (choice) session.setPublic(choice.pub, choice.create);
   // The machine picked on the home drives in the round; the level too, in a room of our own.
   session.setVehicle(homeVehicle);
+  // …and a vehicle changed later in the lobby is remembered too, so the home shows the last one used.
+  const setVehicle = session.setVehicle.bind(session);
+  session.setVehicle = (v) => {
+    setVehicle(v);
+    saveHome('grow-arena-vehicle', v);
+  };
   if (choice?.create) session.setCity(homeCity);
   if (hub) {
     const room = net instanceof SupabaseNet ? net : null;

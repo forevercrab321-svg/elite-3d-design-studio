@@ -101,7 +101,8 @@ export interface HubView {
 /** The directory as the UI sees it (the live one, or the dev-only demo). */
 export interface HubLike {
   view(): HubView;
-  onChange(fn: () => void): void;
+  /** Subscribe to directory changes; returns the unsubscribe. */
+  onChange(fn: () => void): () => void;
   whenReady(maxMs: number): Promise<void>;
   setSource(fn: () => HubSelf): void;
 }
@@ -259,8 +260,12 @@ export class HubPresence implements HubLike {
     this.changed();
     queueMicrotask(() => this.pump());
   }
-  onChange(fn: () => void): void {
+  onChange(fn: () => void): () => void {
     this.listeners.push(fn);
+    return () => {
+      const i = this.listeners.indexOf(fn);
+      if (i >= 0) this.listeners.splice(i, 1);
+    };
   }
   view(): HubView {
     return (this.viewCache ??= this.computeView(Date.now()));
