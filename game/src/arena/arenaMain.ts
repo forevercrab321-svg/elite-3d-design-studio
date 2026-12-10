@@ -299,7 +299,7 @@ export async function runArena(ctx: AppContext): Promise<void> {
         g.onEvent = (e) => {
           audio?.handle(e);
           // Native apps: a short buzz on the local player's big moments (these events are local-only).
-          const h: HapticMoment | null = e.kind === 'win' ? 'ateRival' : e.kind === 'eaten' ? 'eaten' : e.kind === 'stun' ? 'stun' : e.kind === 'tier' ? 'tier' : null;
+          const h: HapticMoment | null = e.kind === 'win' ? 'ateRival' : e.kind === 'eaten' ? 'eaten' : e.kind === 'stun' ? 'stun' : e.kind === 'tier' ? 'tier' : e.kind === 'dash' ? 'dash' : null;
           if (h) portal.haptic?.(h);
         };
         audio?.setTheme(city.id);

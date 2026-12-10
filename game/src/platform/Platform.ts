@@ -17,7 +17,7 @@
 export type PlatformName = 'web' | 'crazygames' | 'poki' | 'gamedistribution' | 'playgama' | 'native';
 
 /** A gameplay moment worth a short vibration on phones (NativePlatform; no-op elsewhere). */
-export type HapticMoment = 'ateRival' | 'eaten' | 'stun' | 'tier';
+export type HapticMoment = 'ateRival' | 'eaten' | 'stun' | 'tier' | 'dash';
 
 export type RewardedPlacement = 'revive' | 'double_coins';
 

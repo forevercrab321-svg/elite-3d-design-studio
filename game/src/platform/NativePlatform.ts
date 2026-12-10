@@ -5,7 +5,7 @@
  *    frozen); back in the foreground → onResume.
  *  - Android back button: closes an open card/panel, else asks the game (onBack: leave the round,
  *    lobby → room browser), else asks whether to quit. Never quits abruptly mid-round.
- *  - Short haptics on the big moments (ate a rival, got eaten, crash stun, tier up).
+ *  - Short haptics on the big moments (ate a rival, got eaten, crash stun, tier up) and a light tick on DASH.
  *  - Share sheet: navigator.share → the native share sheet (Android WebView has no Web Share).
  *  - Links leave the app: legal pages open on the public site in the system browser, invite links
  *    point at the public game URL (never capacitor://localhost).
@@ -126,6 +126,12 @@ export class NativePlatform implements Platform {
 
   haptic(moment: HapticMoment): void {
     if (!this.device || this.background) return;
+    // DASH press: the lightest tick, outside the rate limit so it never swallows the stun or
+    // gulp that often follows a dash within a quarter of a second.
+    if (moment === 'dash') {
+      Haptics.impact({ style: ImpactStyle.Light }).catch(() => undefined);
+      return;
+    }
     const now = performance.now();
     if (now - this.lastBuzz < HAPTIC_GAP_MS) return;
     this.lastBuzz = now;
