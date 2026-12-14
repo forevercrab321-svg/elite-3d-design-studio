@@ -629,13 +629,16 @@ export class ArenaUi {
     }
     if (s.match.wj && this.joinedNoticeEp !== s.match.ep) {
       this.joinedNoticeEp = s.match.ep;
-      // The host joins the newcomers' names into one string: show each through shownName (by roster id).
-      const wj = GENERATED_NAMES_ONLY
-        ? s.match.wj
-            .split(/、|, /)
-            .map((n) => shownName(n, s.match.roster.find((r) => r.kind === 'player' && r.name === n)?.id ?? n))
-            .join(L('、', ', '))
-        : s.match.wj;
+      // Native: each newcomer through shownName, by the ids the host sends along (wi); an older host
+      // sends only the joined string, which is split back into names and matched to the roster.
+      const m = s.match;
+      const byId = (id: string) => m.roster.find((r) => r.id === id);
+      const wj = !GENERATED_NAMES_ONLY
+        ? (m.wj ?? '')
+        : (Array.isArray(m.wi) && m.wi.length
+            ? m.wi.filter((id): id is string => typeof id === 'string').map((id) => shownName(byId(id)?.name ?? '', id))
+            : (m.wj ?? '').split(/、|, /).map((n) => shownName(n, m.roster.find((r) => r.kind === 'player' && r.name === n)?.id ?? n))
+          ).join(L('、', ', '));
       this.ticker(L(`${wj} 加入了！正式开局`, `${wj} joined! New round`), 'bonus');
     }
     (this.overlay.querySelector('.revive') as HTMLElement).hidden = !(this.adsAvailable && g.canRevive());

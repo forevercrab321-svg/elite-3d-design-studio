@@ -12,10 +12,12 @@
 //      rest in the same statement: players → on delete cascade from auth.users, and from players:
 //      sessions, events, purchases, match_submissions, telemetry_rate (cascade); match_players.
 //      player_id → set null (the other players' match rows stay, without this account);
-//   3. checks that the players row is gone (deletes it explicitly if a cascade is missing).
+//   3. checks that the players row is gone (deletes it explicitly if a cascade is missing; a failure
+//      there is logged, the answer stays ok because the account no longer exists).
 // The client clears its local data, signs out and signs in again (a new anonymous account) only
 // after a 200 {ok: true}.
-// Response: 200 {ok: true} · 401 (no / invalid token) · 405 · 500 {error}.
+// Response: 200 {ok: true} · 200 {ok: true, already: true} (account already deleted: a retry after
+// a lost answer) · 401 (no / invalid token) · 405 · 500 {error} (nothing deleted yet).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const CORS = {
@@ -41,6 +43,10 @@ Deno.serve(async (req) => {
   });
   const { data: who, error: authErr } = await asCaller.auth.getUser(auth.slice(7));
   const uid = who?.user?.id;
+  // A validly signed token whose user no longer exists: an earlier call deleted the account but the
+  // client never got the answer (it timed out). Say so, so the retry finishes the device's cleanup.
+  // (Auth checks the signature before it looks the user up, so a forged token never gets here.)
+  if (authErr && (authErr as { code?: string }).code === 'user_not_found') return reply(200, { ok: true, already: true });
   if (authErr || !uid) return reply(401, { error: 'unauthenticated' });
 
   const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -61,11 +67,9 @@ Deno.serve(async (req) => {
     return reply(500, { error: 'auth' });
   }
 
-  // 3. Belt and braces: no players row may outlive the account.
+  // 3. Belt and braces: no players row may outlive the account. The account itself is gone, so the
+  //    answer stays "ok" (the device must clean up); a failure here is logged for a manual check.
   const { error: leftErr } = await admin.from('players').delete().eq('id', uid);
-  if (leftErr) {
-    console.error('delete-account players', leftErr.message);
-    return reply(500, { error: 'db' });
-  }
+  if (leftErr) console.error('delete-account players cleanup after deleteUser', uid, leftErr.message);
   return reply(200, { ok: true });
 });

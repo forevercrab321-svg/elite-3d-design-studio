@@ -22,7 +22,7 @@ import { ArenaUi } from './ArenaUi';
 import { HubUi, type HubChoice } from './HubUi';
 import { HomeGarage } from './HomeGarage';
 import { autoName, GENERATED_NAMES_ONLY, reroll } from './autoName';
-import { runDeleteFlow } from '../ui/deleteData';
+import { runDeleteFlow, showDeletedNotice } from '../ui/deleteData';
 import { VEHICLE_ORDER, type VehicleLook } from '../config/vehicles';
 import { cleanName } from './nameFilter';
 import type { CameraMode } from '../systems/CameraRig';
@@ -122,6 +122,8 @@ export async function runArena(ctx: AppContext): Promise<void> {
     // chosen in the room browser, so the boot screen must not wait for that (it hid the browser).
     boot.step('ready');
     requestAnimationFrame(() => requestAnimationFrame(() => boot.done()));
+    // The first screen after "Delete my data" (the app restarted itself): say it is done.
+    showDeletedNotice();
   };
   if (!testMode) void startTelemetry(nickname, platform);
 

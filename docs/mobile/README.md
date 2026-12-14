@@ -94,11 +94,11 @@ npx cap open android        # 用 Android Studio 打开 android/
 
 | 内容 | 位置 | 状态 |
 | --- | --- | --- |
-| 设置最下方「删除我的数据」（主页设置和房间里的设置都有）：两次确认（第二次的「永久删除」出现后约 0.7 秒才能点，连点两下过不去）→「正在删除…」→ 结果。成功：服务器删账号和全部关联数据，清掉本机进度 / 昵称 / 车 / 关卡 / 登录，换一个新的匿名身份，回到主页。断网或服务器出错：提示原因，**什么都不删**。网站版也有这一行；门户版（CrazyGames 等）没有 | `game/src/ui/deleteData.ts`、`game/src/backend/supabase.ts`（`deleteMyData`、`clearLocalData`）、`HubUi.ts`、`ArenaPanels.ts` | 已完成 |
-| Edge Function `delete-account`：只认调用者自己的登录令牌；删除大厅目录里的临时行，再删 `auth.users`（外键级联删除 players、sessions、events、purchases、match_submissions、telemetry_rate；别人的对局结果里这一行保留，但去掉 ID） | `supabase/functions/delete-account/index.ts` | 已完成，**需要你部署一次**（见下） |
+| 设置最下方「删除我的数据」（主页设置和房间里的设置都有）：两次确认（第二次的「永久删除」出现后约 0.7 秒才能点，连点两下过不去）→「正在删除…」→ 结果。删除请求发出时，这个页面的其他联网请求（大厅 / 房间心跳、房主租约、埋点）全部暂停，不会再用旧账号的令牌写数据。成功：服务器删账号和全部关联数据，本机立刻清掉进度 / 昵称 / 车 / 关卡 / 登录并**马上重启**（重启前这一页不再写任何游戏数据，对局正在结算发金币也写不回去），重启后提示「数据已删除」，并以新的匿名身份登录。断网或服务器出错：提示原因，**什么都不删**。服务器 20 秒没回应：取消请求，提示「删除可能没有完成，请再试一次」；如果服务器其实已经删了，再点一次时函数会回 `already: true`，App 照常清本机并重启。网站版也有这一行；门户版（CrazyGames 等）没有 | `game/src/ui/deleteData.ts`、`game/src/backend/supabase.ts`（`deleteMyData`、`clearLocalData`）、`HubUi.ts`、`ArenaPanels.ts` | 已完成 |
+| Edge Function `delete-account`：只认调用者自己的登录令牌（令牌签名有效但账号已被删除时回 `{ok: true, already: true}`，用于上一次回应丢失后的重试）；删除大厅目录里的临时行，再删 `auth.users`（外键级联删除 players、sessions、events、purchases、match_submissions、telemetry_rate；别人的对局结果里这一行保留，但去掉 ID） | `supabase/functions/delete-account/index.ts` | 已完成，**需要你部署一次**（见下） |
 | 删除说明页（中英）：App 名、开发者 ZHULE LI、App 内路径、邮件申请（cityhunters2025@gmail.com）、删什么、30 天内完成 | `public/legal/delete-data.html`（上线地址 `https://grow-everything.vercel.app/legal/delete-data.html`，填进 Play Console 的「账号删除」） | 已完成，随网站部署 |
 | 隐私政策加「13. 手机 App」一节（匿名 ID、随机昵称、对局和诊断、不追踪、无广告、不出售、Supabase 代处理、删除方式、不面向 13 岁以下） | `public/legal/privacy.html` | 已完成 |
-| 昵称：App 里不能输入昵称，只有随机名字 + 🎲 换一个；以前存的自填昵称第一次打开就换掉。别的玩家一律显示随机名字：对方也是 App（或网站上没改过名字）就显示他自己看到的那个名字（按你的语言），自己输入过名字的网站玩家显示由他的玩家 ID 算出的固定随机名字，每台手机看到的都一样；房间列表里的房主同理（用房间号算）。AI 对手名字不变。网站和门户版完全不变 | `game/src/arena/nameWords.ts`、`autoName.ts`（`shownName`） | 已完成 |
+| 昵称：App 里不能输入昵称，只有随机名字 + 🎲 换一个；以前存的自填昵称第一次打开就换掉。别的玩家一律显示随机名字：对方也是 App（或网站上没改过名字）就显示他自己看到的那个名字（按你的语言），自己输入过名字的网站玩家显示由他的账号 ID（Supabase 匿名账号，随房间状态传过来；还没登录上时用这次连接的玩家 ID）算出的固定随机名字，每台手机看到的都一样，换一次连接也不变；房间列表里的房主同理（用房间号算）。AI 对手名字不变。网站和门户版完全不变 | `game/src/arena/nameWords.ts`、`autoName.ts`（`shownName`） | 已完成 |
 
 **部署删除函数**（一次，在装了 Supabase CLI 并 `supabase link` 过这个项目的电脑上，仓库根目录）：
 

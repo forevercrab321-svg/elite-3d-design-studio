@@ -8,7 +8,7 @@ import { L } from '../i18n';
 import { CITIES, cityById } from '../world/cities';
 import type { ArenaGame, EatenEvent, RosterEntry, Standing, WireState } from './ArenaGame';
 import { cleanName } from './nameFilter';
-import { AI_NAMES } from './autoName';
+import { AI_NAMES, rememberAccount } from './autoName';
 
 /**
  * Lobby, match flow and host authority on top of a Net.
@@ -47,6 +47,8 @@ export interface MatchState {
   wu?: boolean;
   /** Names of the friends whose arrival ended a warm-up (announced when the real match starts). */
   wj?: string;
+  /** Their peer ids, in the same order (the native apps show each one's generated name). */
+  wi?: string[];
   /** Host term: the server lease term, or +1 per client-side takeover. Higher wins a conflict. */
   hg?: number;
   /** When the host's page opened the room (ms): the older page wins a tie between equal terms. */
@@ -369,7 +371,7 @@ export class ArenaSession {
     this.launch();
   }
 
-  private launch(joined?: string): void {
+  private launch(joined?: LobbyPlayer[]): void {
     // Drop the finished round first: host duties must never run the new epoch on the old game.
     if (this.game) this.endGame();
     const players = this.lobbyPlayers();
@@ -387,7 +389,7 @@ export class ArenaSession {
         roster.push({ id: `bot-${slot}`, slot, kind: 'bot', name, vehicle: VEHICLE_ORDER[(slot + 1) % VEHICLE_ORDER.length], skin, horn, hat });
       }
     }
-    this.match = { ep: this.match.ep + 1, ph: 'countdown', host: this.net.selfId() ?? '', city: this.city, seed: Math.floor(Math.random() * 1e9), bots: this.bots, roster, t: 0, wu: warmup || undefined, wj: joined, hg: this.term(), sn: this.since };
+    this.match = { ep: this.match.ep + 1, ph: 'countdown', host: this.net.selfId() ?? '', city: this.city, seed: Math.floor(Math.random() * 1e9), bots: this.bots, roster, t: 0, wu: warmup || undefined, wj: joined?.map((p) => p.name).join(L('、', ', ')), wi: joined?.map((p) => p.id), hg: this.term(), sn: this.since };
     this.net.emit('match', this.match);
   }
 
@@ -398,7 +400,7 @@ export class ArenaSession {
     const inRound = new Set(m.roster.map((r) => r.id));
     const newcomers = this.lobbyPlayers().filter((p) => !inRound.has(p.id));
     if (!newcomers.length) return false;
-    this.launch(newcomers.map((p) => p.name).join(L('、', ', ')));
+    this.launch(newcomers);
     this.hooks.changed();
     return true;
   }
@@ -406,7 +408,7 @@ export class ArenaSession {
   /** Host: back to the lobby (from results, or to abort). */
   toLobby(): void {
     if (!this.isHost()) return;
-    this.match = { ...this.match, ep: this.match.ep + 1, ph: 'lobby', roster: [], t: 0, standings: undefined, city: this.city, bots: this.bots, wu: undefined, wj: undefined, ev: undefined, mc: undefined, hk: undefined, hs: undefined, hc: undefined, eg: undefined };
+    this.match = { ...this.match, ep: this.match.ep + 1, ph: 'lobby', roster: [], t: 0, standings: undefined, city: this.city, bots: this.bots, wu: undefined, wj: undefined, wi: undefined, ev: undefined, mc: undefined, hk: undefined, hs: undefined, hc: undefined, eg: undefined };
     this.net.emit('match', this.match);
   }
 
@@ -424,6 +426,8 @@ export class ArenaSession {
   }
 
   update(dt: number): void {
+    // Account ids of the peers (seed their generated names in the native apps, autoName.shownName).
+    for (const p of this.net.peers()) if (p.by) rememberAccount(p.id, p.by);
     const me = this.net.selfId();
     // The client election picks this page and the lease holder (if any) has left: claim the server
     // lease (granted only when it is free or expired).

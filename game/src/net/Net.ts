@@ -190,8 +190,10 @@ export class LocalNet implements Net {
     }
   }
   private refresh(): void {
-    const list: NetPeer[] = [{ id: this.id, isMe: true, by: null, guest: false, presence: { ...this.presence } }];
-    for (const [id, o] of this.others) list.push({ id, isMe: false, by: null, guest: false, presence: o.presence });
+    // Like SupabaseNet, an account id announced in presence (`uid`) is the peer's `by` (tests drive it).
+    const by = (pr: Record<string, Json>) => (typeof pr.uid === 'string' ? pr.uid : null);
+    const list: NetPeer[] = [{ id: this.id, isMe: true, by: by(this.presence), guest: false, presence: { ...this.presence } }];
+    for (const [id, o] of this.others) list.push({ id, isMe: false, by: by(o.presence), guest: false, presence: o.presence });
     list.sort((a, b) => (a.id < b.id ? -1 : 1));
     this.snapshot = Object.freeze(list);
     for (const fn of this.peerFns) fn(this.snapshot);

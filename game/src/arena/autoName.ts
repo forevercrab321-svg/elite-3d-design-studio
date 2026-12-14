@@ -51,8 +51,19 @@ export const GENERATED_NAMES_ONLY: boolean = NATIVE_BUILD;
 export const AI_NAMES: readonly string[] = ['Rustbucket', 'Magna', 'Gearjaw', 'Scrapper', 'Hoover-9', 'Chomp'];
 
 /**
- * The name to show for a player whose wire name is `raw` and whose id is `seed` (peer id; the room
- * code for a room-browser host). Website / portal builds: `raw` (already filtered), unchanged.
+ * Peer id → account id (the Supabase uid a room peer announces in its presence, NetPeer.by). A peer
+ * id changes with every app launch / reconnect; the account id does not, so a website friend who
+ * typed a name keeps the same generated name across sessions. Remembered for the page's lifetime
+ * (a player who left is still named the same in the results).
+ */
+const accounts = new Map<string, string>();
+export function rememberAccount(peerId: string, accountId: string | null): void {
+  if (accountId && accounts.size < 512) accounts.set(peerId, accountId);
+}
+
+/**
+ * The name to show for a player whose wire name is `raw` and whose id is `seed` (peer id — its
+ * account id is used instead when known, see rememberAccount; the room code for a room-browser host). Website / portal builds: `raw` (already filtered), unchanged.
  * Native: an AI rival keeps its name; a generated name (another app, or a site player who kept the
  * generated one) is shown as that same name in this viewer's language, so friends see the name the
  * player sees for themselves; anything else (a typed name) becomes the generated name seeded by the
@@ -61,5 +72,5 @@ export const AI_NAMES: readonly string[] = ['Rustbucket', 'Magna', 'Gearjaw', 'S
 export function shownName(raw: string, seed: string, generatedOnly = GENERATED_NAMES_ONLY): string {
   if (!generatedOnly) return raw;
   if (AI_NAMES.includes(raw)) return raw;
-  return pairText(pairFromText(raw) ?? seededPair(seed), lang);
+  return pairText(pairFromText(raw) ?? seededPair(accounts.get(seed) ?? seed), lang);
 }
