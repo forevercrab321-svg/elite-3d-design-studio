@@ -164,6 +164,9 @@ body:has(#ge-hub) .ge-dash, body:has(#ge-hub) .ge-full, body:has(#ge-hub) #hud {
 /* Settings */
 #ge-hub .set { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; gap: var(--ge-s3); margin-bottom: var(--ge-s3); font-size: var(--ge-fs-sm); font-weight: 800; color: var(--ge-muted); }
 #ge-hub .set .row input.nick { flex: 1; }
+#ge-hub .set.del { margin-top: var(--ge-s3); padding-top: var(--ge-s3); border-top: 1px solid var(--ge-line); }
+#ge-hub .btn.danger { background: rgba(229,72,59,.16); color: #ff9a8d; box-shadow: inset 0 0 0 1px rgba(255,138,122,.35); }
+#ge-hub .btn.danger:hover:not(:disabled) { background: rgba(229,72,59,.26); }
 #ge-hub .set .vol { display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: center; gap: var(--ge-s2); min-height: var(--ge-tap); }
 #ge-hub .set .vol span { text-align: right; font-variant-numeric: tabular-nums; color: var(--ge-ink); }
 #ge-hub .set input[type=range] { width: 100%; height: var(--ge-tap); margin: 0; accent-color: var(--ge-accent); }
@@ -220,6 +223,8 @@ export interface HubUiHooks {
   name(): string;
   setName(n: string): string;
   rerollName(): string;
+  /** Settings → "Delete my data" (absent: no such row, e.g. on portals). */
+  deleteData?: () => void;
   vehicle(): VehicleLook;
   setVehicle(v: VehicleLook): void;
   city(): string;
@@ -612,12 +617,15 @@ export class HubUi {
       <div class="set">${L('语言', 'Language')}<div class="seg" role="radiogroup" aria-label="${L('语言', 'Language')}"><button role="radio" data-lang="zh" aria-checked="${lang === 'zh'}">中文</button><button role="radio" data-lang="en" aria-checked="${lang === 'en'}">English</button></div></div>
       ${this.hooks.onStory ? `<div class="set">${L('更多', 'More')}<span><button class="btn" data-n="story">📖 ${L('剧情模式', 'Story mode')}</button></span></div>` : ''}
       <div class="hint keys">${L('键盘：W/S 前进倒车 · A/D 转向 · 空格冲刺 · 1–6 表情 · H 喇叭 · V 视角', 'Keys: W/S drive · A/D steer · SPACE dash · 1–6 emotes · H horn · V camera')}</div>
-      <div class="links"><a href="${import.meta.env.BASE_URL}legal/privacy.html" target="_blank" rel="noopener">${L('隐私政策', 'Privacy')}</a><a href="${import.meta.env.BASE_URL}legal/terms.html" target="_blank" rel="noopener">${L('用户协议', 'Terms')}</a><a href="${import.meta.env.BASE_URL}legal/credits.html" target="_blank" rel="noopener">${L('致谢', 'Credits')}</a></div>`;
+      <div class="links"><a href="${import.meta.env.BASE_URL}legal/privacy.html" target="_blank" rel="noopener">${L('隐私政策', 'Privacy')}</a><a href="${import.meta.env.BASE_URL}legal/terms.html" target="_blank" rel="noopener">${L('用户协议', 'Terms')}</a><a href="${import.meta.env.BASE_URL}legal/credits.html" target="_blank" rel="noopener">${L('致谢', 'Credits')}</a></div>
+      ${this.hooks.deleteData ? `<div class="set del">${L('数据', 'Data')}<span><button class="btn danger" data-n="delete">${L('删除我的数据', 'Delete my data')}</button></span></div>` : ''}`;
     const nick = body.querySelector('input.nick') as HTMLInputElement;
     nick.value = this.hooks.name();
     nick.onchange = () => (nick.value = this.hooks.setName(nick.value));
     nick.onkeydown = (e) => e.key === 'Enter' && nick.blur();
     (body.querySelector('[data-n="roll"]') as HTMLButtonElement).onclick = () => (nick.value = this.hooks.rerollName());
+    const del = body.querySelector('[data-n="delete"]') as HTMLButtonElement | null;
+    if (del) del.onclick = () => this.hooks.deleteData?.();
     const story = body.querySelector('[data-n="story"]') as HTMLButtonElement | null;
     if (story) story.onclick = () => this.hooks.onStory?.();
     body.querySelectorAll<HTMLInputElement>('input[type=range]').forEach((r) => {

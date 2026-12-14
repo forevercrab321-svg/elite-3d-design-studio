@@ -22,6 +22,7 @@ import { ArenaUi } from './ArenaUi';
 import { HubUi, type HubChoice } from './HubUi';
 import { HomeGarage } from './HomeGarage';
 import { autoName, reroll } from './autoName';
+import { runDeleteFlow } from '../ui/deleteData';
 import { VEHICLE_ORDER, type VehicleLook } from '../config/vehicles';
 import { cleanName } from './nameFilter';
 import type { CameraMode } from '../systems/CameraRig';
@@ -59,6 +60,9 @@ export async function runArena(ctx: AppContext): Promise<void> {
   };
   let nickname = cleanName(params.get('name') ?? savedName() ?? (await portal.playerName()), randomName);
   const platform = portal.name;
+  // Settings → "Delete my data": the apps (store requirement) and our own site; not on portals,
+  // whose own account / save (CrazyGames Data module) we do not control.
+  const canDeleteData = NATIVE_BUILD || (portal.name === 'web' && !PORTAL_BUILD);
   let game: ArenaGame | null = null;
   let preview: ArenaGame | null = null;
   let pipeline: RenderPipeline | null = null;
@@ -198,6 +202,7 @@ export async function runArena(ctx: AppContext): Promise<void> {
         }
         return nickname;
       },
+      deleteData: canDeleteData ? () => void runDeleteFlow() : undefined,
       vehicle: () => homeVehicle,
       setVehicle: (v) => {
         homeVehicle = v;
@@ -380,6 +385,7 @@ export async function runArena(ctx: AppContext): Promise<void> {
     previewHorn: (horn) => audio?.handle({ kind: 'horn', horn }),
     volumes: (music, sfx) => audio?.setVolumes(music, sfx),
     changed: () => ui.renderLobby(),
+    deleteData: canDeleteData ? () => void runDeleteFlow() : undefined,
   });
   // Ads: silence the mix while one plays; solo rounds also freeze (online rounds cannot pause).
   let adPaused = false;

@@ -37,12 +37,14 @@ const CSS = `
 #arena .panel .gifts .btn { margin-left: 8px; padding: 7px 12px; font-size: 12px; }
 #arena .panel .note { font-size: 11.5px; opacity: .78; line-height: 1.6; }
 #arena .panel .set { display: grid; grid-template-columns: 110px 1fr 44px; gap: 12px; align-items: center; margin-bottom: 14px; font-size: 13px; font-weight: 700; }
-#arena .panel .set input[type=range] { width: 100%; accent-color: #ffb347; pointer-events: auto; }
+#arena .panel .set input[type=range] { width: 100%; height: 44px; margin: 0; accent-color: #ffb347; pointer-events: auto; }
+#arena .panel .del { margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.1); }
+#arena .panel .btn.danger { min-height: 44px; background: rgba(229,72,59,.16); color: #ff9a8d; box-shadow: inset 0 0 0 1px rgba(255,138,122,.35); pointer-events: auto; }
 #arena .panel .set input.nick { width: 100%; min-width: 0; min-height: 44px; box-sizing: border-box; font: inherit; font-size: 14px; color: inherit; padding: 6px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,.18); background: rgba(0,0,0,.3); pointer-events: auto; }
 #arena .panel .h { font-size: 12.5px; font-weight: 800; letter-spacing: .14em; color: rgba(242,239,232,.78); margin: 2px 2px 10px; }
 #arena .panel .langs { display: flex; gap: 8px; }
 #arena .panel .links { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 18px; font-size: 12px; }
-#arena .panel .links a { color: #ffb347; }
+#arena .panel .links a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; color: #ffb347; }
 #arena .panel .share-sys { width: 100%; margin-bottom: 12px; padding: 14px; font-size: 15px; }
 #arena .panel .apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 10px; margin-bottom: 14px; }
 #arena .panel .app { display: grid; justify-items: center; gap: 6px; border: 0; border-radius: 14px; padding: 12px 6px; color: #fff; font-weight: 800; font-size: 12px; }
@@ -78,6 +80,8 @@ export interface PanelHooks {
   changed(): void;
   /** The player's nickname (auto-generated; editing it is optional and lives in settings). */
   nickname?: { get(): string; set(name: string): string };
+  /** Settings → "Delete my data" (absent: no such row, e.g. on portals). */
+  deleteData?: () => void;
 }
 
 export class ArenaPanels {
@@ -251,6 +255,7 @@ export class ArenaPanels {
       <div class="set">${L('语言', 'Language')}<div class="langs"><button class="btn${lang === 'zh' ? ' primary' : ''}" data-lang="zh">中文</button><button class="btn${lang === 'en' ? ' primary' : ''}" data-lang="en">English</button></div><span></span></div>
       <div class="note">${L('键盘：W/S 前进倒车 · A/D 转向 · 鼠标转视角 · 空格冲刺 · 1–6 表情 · H 喇叭 · M 静音', 'Keys: W/S drive · A/D steer · mouse camera · SPACE dash · 1–6 emotes · H horn · M mute')}</div>
       <div class="links"><a href="${LEGAL}privacy.html" target="_blank" rel="noopener">${L('隐私政策', 'Privacy')}</a><a href="${LEGAL}terms.html" target="_blank" rel="noopener">${L('用户协议', 'Terms')}</a><a href="${LEGAL}credits.html" target="_blank" rel="noopener">${L('致谢', 'Credits')}</a></div>
+      ${this.hooks.deleteData ? `<div class="del"><button class="btn danger" data-a="delete">${L('删除我的数据', 'Delete my data')}</button></div>` : ''}
     </div>`;
     this.el.hidden = false;
     (this.el.querySelector('.x') as HTMLButtonElement).onclick = () => this.close();
@@ -260,6 +265,8 @@ export class ArenaPanels {
       nick.value = hk.get();
       nick.onchange = () => (nick.value = hk.set(nick.value));
     }
+    const del = this.el.querySelector('[data-a="delete"]') as HTMLButtonElement | null;
+    if (del) del.onclick = () => this.hooks.deleteData?.();
     this.el.querySelectorAll<HTMLInputElement>('input[type=range]').forEach((r) => {
       r.oninput = () => {
         const v = Number(r.value) / 100;

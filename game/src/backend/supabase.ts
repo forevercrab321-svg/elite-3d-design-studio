@@ -120,3 +120,102 @@ export function currentUser(nickname = 'Player'): Promise<User | null> {
   });
   return userPromise;
 }
+
+/** Why deleteMyData() did not delete: no connection / the server said no / the server failed. */
+export type DeleteOutcome = { ok: true } | { ok: false; reason: 'offline' | 'auth' | 'server' };
+
+/** How long the deletion request may take before we call it offline (nothing is cleared then). */
+const DELETE_TIMEOUT_MS = 20_000;
+
+/**
+ * Settings → "Delete my data" (App Store 5.1.1(v), Google Play account deletion; store-checklist E5).
+ * Asks the delete-account Edge Function (supabase/functions/delete-account) to delete this anonymous
+ * account and every row tied to it. Only after the server confirms: clear what this device keeps
+ * (clearLocalData), sign out and sign in again as a brand-new anonymous player. Any failure (no
+ * connection, timeout, error reply) changes nothing, here or on the server's side of this call.
+ * Without a backend there is no server data: the local data alone is cleared.
+ */
+export async function deleteMyData(): Promise<DeleteOutcome> {
+  const sb = supabase();
+  if (!sb) {
+    clearLocalData();
+    return { ok: true };
+  }
+  try {
+    const { data } = await withTimeout(sb.auth.getSession());
+    let token = data.session?.access_token ?? '';
+    if (!token) {
+      // Never signed in on this device (or the session is gone): sign in, so there is an account to delete.
+      const user = await withTimeout(currentUser());
+      if (!user) return { ok: false, reason: 'offline' };
+      token = (await withTimeout(sb.auth.getSession())).data.session?.access_token ?? '';
+      if (!token) return { ok: false, reason: 'offline' };
+    }
+    const res = await withTimeout(
+      fetch(`${URL}/functions/v1/delete-account`, {
+        method: 'POST',
+        headers: { apikey: KEY!, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: '{}',
+      }),
+    );
+    if (res.status === 401 || res.status === 403) return { ok: false, reason: 'auth' };
+    const body = (await res.json().catch(() => null)) as { ok?: unknown } | null;
+    if (!res.ok || body?.ok !== true) return { ok: false, reason: 'server' };
+  } catch {
+    return { ok: false, reason: 'offline' };
+  }
+  // The server account is gone: from here on, failures only delay the fresh identity (next launch signs in).
+  clearLocalData();
+  try {
+    await withTimeout(sb.auth.signOut({ scope: 'local' }));
+  } catch {
+    /* the stored session was already removed by clearLocalData */
+  }
+  userPromise = null;
+  accessToken = '';
+  authStatus = 'off';
+  authError = '';
+  await withTimeout(currentUser()).catch(() => null);
+  return { ok: true };
+}
+
+/** Rejects after DELETE_TIMEOUT_MS: a request that hangs counts as offline. */
+function withTimeout<T>(p: Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('timeout')), DELETE_TIMEOUT_MS);
+    p.then(
+      (v) => (clearTimeout(t), resolve(v)),
+      (e: unknown) => (clearTimeout(t), reject(e)),
+    );
+  });
+}
+
+/**
+ * Everything this device keeps about the player: progress and wallet (grow-arena-progress-v1),
+ * name and generated-name pair, last vehicle / level, camera mode, first-run tip
+ * (grow-arena-*), sound settings, the install hint, the Supabase sign-in session (sb-*), and this
+ * tab's room / lobby peer ids (sessionStorage ge-net-id, ge-lobby-id). The language choice stays, so the app restarts in it.
+ */
+export function clearLocalData(): void {
+  for (const store of [safeStore('localStorage'), safeStore('sessionStorage')]) {
+    if (!store) continue;
+    try {
+      const keys: string[] = [];
+      for (let i = 0; i < store.length; i++) {
+        const k = store.key(i);
+        if (k && k !== 'grow-lang' && (k.startsWith('grow-') || k.startsWith('ge-') || k.startsWith('sb-') || k.startsWith('supabase.'))) keys.push(k);
+      }
+      for (const k of keys) store.removeItem(k);
+    } catch {
+      /* storage blocked: nothing kept there */
+    }
+  }
+}
+
+function safeStore(name: 'localStorage' | 'sessionStorage'): Storage | null {
+  try {
+    return window[name];
+  } catch {
+    return null;
+  }
+}
