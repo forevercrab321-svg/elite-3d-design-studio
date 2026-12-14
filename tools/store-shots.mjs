@@ -187,7 +187,7 @@ async function home(lang) {
 
 // ── Rounds: solo vs AI, autopilot, seeded ────────────────────────────────────────────────────
 async function round(lang, city, skin, seed) {
-  const page = await openPage(`${base}?mode=arena&net=solo&test=1&quality=high&lang=${lang}&seed=${seed}`, null, seed);
+  const page = await openPage(`${base}?mode=arena&net=solo&test=1&award=1&quality=high&lang=${lang}&seed=${seed}`, null, seed);
   const { p } = page;
   await p.waitForFunction(() => window.__ARENA__?.ready, null, { timeout: 180000 });
   await p.evaluate(

@@ -40,6 +40,8 @@ import type { CrazyGamesPlatform } from '../platform/CrazyGamesPlatform';
  */
 export async function runArena(ctx: AppContext): Promise<void> {
   const { renderer, lib, input, quality, testMode, params } = ctx;
+  // ?test=1 skips the coin award; ?test=1&award=1 lets it run (store screenshots show real coins).
+  const awardInTest = testMode && params.get('award') === '1';
   // Portal SDK (CrazyGames / Poki) or our own site; never throws, bounded wait.
   const portal = await createPlatform();
   if (portal.storage) useProgressStore(portal.storage);
@@ -601,7 +603,7 @@ export async function runArena(ctx: AppContext): Promise<void> {
         const me = standings.find((s) => s.id === session.selfId());
         // One award per round, even if the page reloads while the results beacon repeats.
         const roundKey = `${net instanceof SupabaseNet ? net.room : 'solo'}:${session.match.ep}:${session.match.seed ?? ''}`;
-        const earned = me && !testMode ? award(me.rank, me.kills, game.city.level, game.hunt ? HALLOWEEN.coinsByRank : undefined, roundKey, standings.length) : { coins: 0, unlocked: null };
+        const earned = me && (!testMode || awardInTest) ? award(me.rank, me.kills, game.city.level, game.hunt ? HALLOWEEN.coinsByRank : undefined, roundKey, standings.length) : { coins: 0, unlocked: null };
         ui.showResults(standings, session.selfId(), earned);
         if (me?.rank === 1) {
           portal.happy();
