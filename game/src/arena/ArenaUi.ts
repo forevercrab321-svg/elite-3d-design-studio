@@ -1012,7 +1012,7 @@ export class ArenaUi {
    * rows, status chip, warm-up pill, power-up chips): safe-area insets, the free vertical band on each
    * side for off-screen pills, and where the event line goes. Never read per frame.
    */
-  private lay = { dirty: true, map: false, sl: 0, sr: 0, coarse: false, lTop: 0, lBot: 0, rTop: 0, rBot: 0, tickTop: 0, tickW: 0 };
+  private lay = { dirty: true, map: false, sl: 0, sr: 0, coarse: false, lTop: 0, lBot: 0, rTop: 0, rBot: 0, tickTop: 0, tickW: 0, hud: [] as { l: number; r: number; t: number; b: number }[] };
 
   private measure(): void {
     const L0 = this.lay;
@@ -1035,6 +1035,13 @@ export class ArenaUi {
     const cluster = bottom('#hud .panel', document);
     const pw = bottom('.pw');
     const topc = bottom('.topc');
+    // HUD boxes name tags must stay clear of: board, growth cluster, power-up chips, timer column.
+    L0.hud = [];
+    for (const e of [this.overlay.querySelector('.board'), document.querySelector('#hud .panel'), this.overlay.querySelector('.pw'), this.overlay.querySelector('.topc')] as (HTMLElement | null)[]) {
+      if (!e || e.offsetParent === null) continue;
+      const r = e.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) L0.hud.push({ l: r.left, r: r.right, t: r.top, b: r.bottom });
+    }
     const half = 13; // half a pill: tops are pill centres
     // Right edge: under the board (and the desktop minimap); on touch, above DASH (96 px) and its margin.
     L0.rTop = Math.max(board, map) + 8 + half;
@@ -1119,8 +1126,11 @@ export class ArenaUi {
     if (b.hidden === !!say) b.hidden = !say;
   }
 
-  /** Places an on-screen tag over its machine, kept whole on screen; its width is re-read at most twice a second. */
-  private onScreenTag(tag: HTMLElement, x: number, y: number): void {
+  /**
+   * Places an on-screen tag over its machine, kept whole on screen; its width is re-read at most twice
+   * a second. The box is queued for resolveTags() (overlaps are settled once all tags are placed).
+   */
+  private onScreenTag(tag: HTMLElement, x: number, y: number, pri: number): void {
     tag.classList.remove('edge', 'l', 'r');
     const now = performance.now();
     let w = Number(tag.dataset.w || 0);
@@ -1133,11 +1143,32 @@ export class ArenaUi {
     const cx = Math.min(innerWidth - half - this.lay.sr, Math.max(half + this.lay.sl, x));
     tag.style.left = `${cx}px`;
     tag.style.top = `${y}px`;
-    // Under a banner or the event line, a label fades out until they are gone.
     const h = (tag.firstElementChild as HTMLElement).hidden ? 22 : 56;
-    const hit = (r: DOMRect | null, until: number) => !!r && now < until && cx + w / 2 > r.left - 6 && cx - w / 2 < r.right + 6 && y > r.top - 6 && y - h < r.bottom + 6;
-    const under = hit(this.bannerRect, this.bannerUntil) || hit(this.tickRect, this.tickUntil);
-    if (tag.classList.contains('under') !== under) tag.classList.toggle('under', under);
+    this.boxes.push({ tag, l: cx - w / 2, r: cx + w / 2, t: y - h, b: y, pri });
+  }
+  private boxes: { tag: HTMLElement; l: number; r: number; t: number; b: number; pri: number }[] = [];
+
+  /**
+   * On-screen labels never cover each other or the HUD: a label whose box meets the board, the growth
+   * cluster, the timer column, a showing banner / event line, or a label of higher priority (boss,
+   * then the machine closer to the camera) fades out. Uses cached boxes only (no layout reads).
+   */
+  private resolveTags(): void {
+    const now = performance.now();
+    type Box = { l: number; r: number; t: number; b: number };
+    const pad = 4;
+    const hits = (a: Box, b: Box) => a.r > b.l - pad && a.l < b.r + pad && a.b > b.t - pad && a.t < b.b + pad;
+    const fromRect = (r: DOMRect): Box => ({ l: r.left, r: r.right, t: r.top, b: r.bottom });
+    const blocks: Box[] = [...this.lay.hud];
+    if (this.bannerRect && now < this.bannerUntil) blocks.push(fromRect(this.bannerRect));
+    if (this.tickRect && now < this.tickUntil) blocks.push(fromRect(this.tickRect));
+    const kept: Box[] = [];
+    for (const box of this.boxes.sort((a, b) => b.pri - a.pri)) {
+      const under = blocks.some((k) => hits(box, k)) || kept.some((k) => hits(box, k));
+      if (!under) kept.push(box);
+      if (box.tag.classList.contains('under') !== under) box.tag.classList.toggle('under', under);
+    }
+    this.boxes = [];
   }
 
   /** Halloween: each villain's name over its head; off screen, an edge pill when it is close. */
@@ -1156,7 +1187,7 @@ export class ArenaUi {
       if (show && onScreen) {
         this.setTagText(tag, `☠ BOSS · ${L(zh, en)}`, '');
         // A boss is a threat: its label stays, but below the top HUD band (bosses at the horizon).
-        this.onScreenTag(tag, ((v.x + 1) / 2) * innerWidth, Math.max(band + 24 + i * 22, ((1 - v.y) / 2) * innerHeight));
+        this.onScreenTag(tag, ((v.x + 1) / 2) * innerWidth, Math.max(band + 24 + i * 22, ((1 - v.y) / 2) * innerHeight), 1000 - i);
       } else if (show) {
         this.setTagText(tag, `☠ ${L(zh, en)} · ${Math.round(dist)} m`, '');
         show = this.pinToEdge(tag, v);
@@ -1200,7 +1231,8 @@ export class ArenaUi {
           if (!tag.style.borderBottom) tag.style.borderBottom = `2px solid ${color}`;
           tag.classList.toggle('me', a === g.local);
           this.setTagText(tag, a === g.local ? '' : `${a.name} · ${massText(a.mass)}${danger}`, saying ? (a.say ?? '') : '');
-          this.onScreenTag(tag, ((p.x + 1) / 2) * innerWidth, ((1 - p.y) / 2) * innerHeight);
+          // Priority: my own speech bubble, then the machine nearer the camera (NDC depth), then the bigger one.
+          this.onScreenTag(tag, ((p.x + 1) / 2) * innerWidth, ((1 - p.y) / 2) * innerHeight, a === g.local ? 2000 : (1 - p.z) * 100 + a.diameter * 0.01);
         } else {
           // Off screen: a pill in the rival's colour on the side it is on (arrow drawn by CSS).
           v.set(p.x, p.y, p.z);
@@ -1213,6 +1245,7 @@ export class ArenaUi {
       }
       if (tag.hidden === show) tag.hidden = !show;
     }
+    this.resolveTags();
   }
 
   private feed(text: string, tone: 'kill' | 'info' | 'bonus' | 'bad'): void {
