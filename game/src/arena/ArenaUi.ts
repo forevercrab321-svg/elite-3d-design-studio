@@ -10,6 +10,7 @@ import type { ArenaSession } from './ArenaSession';
 import { progress } from './progress';
 import { ArenaPanels, type PanelHooks } from './ArenaPanels';
 import { GE_TOKENS } from './uiTokens';
+import { autoName, GENERATED_NAMES_ONLY, reroll, shownName } from './autoName';
 import type { HubLike } from '../net/Hub';
 import type { WorldObject } from '../world/World';
 
@@ -376,6 +377,18 @@ export class ArenaUi {
           this.renderLobby();
           return s.name;
         },
+        // Native apps: the name is always generated (read-only, 🎲 for another one).
+        locked: GENERATED_NAMES_ONLY,
+        reroll: () => {
+          s.setNickname(autoName(reroll()));
+          try {
+            localStorage.removeItem('grow-arena-name');
+          } catch {
+            /* private mode */
+          }
+          this.renderLobby();
+          return s.name;
+        },
       },
     });
   }
@@ -461,7 +474,7 @@ export class ArenaUi {
       d.innerHTML = `<i style="background:${slotColor(i)}"></i><div style="min-width:0"><div class="n"></div><div class="v"></div></div><div class="st"></div>`;
       const n = d.querySelector('.n') as HTMLElement;
       if (p) {
-        n.textContent = p.name;
+        n.textContent = shownName(p.name, p.id);
         if (p.isMe) n.insertAdjacentHTML('beforeend', `<em>${L('你', 'you')}</em>`);
         (d.querySelector('.v') as HTMLElement).textContent = `${L(VEHICLES[p.vehicle].nameZh, VEHICLES[p.vehicle].name)}${p.guest ? L(' · 访客', ' · guest') : ''}`;
         const st = d.querySelector('.st') as HTMLElement;
@@ -616,7 +629,14 @@ export class ArenaUi {
     }
     if (s.match.wj && this.joinedNoticeEp !== s.match.ep) {
       this.joinedNoticeEp = s.match.ep;
-      this.ticker(L(`${s.match.wj} 加入了！正式开局`, `${s.match.wj} joined! New round`), 'bonus');
+      // The host joins the newcomers' names into one string: show each through shownName (by roster id).
+      const wj = GENERATED_NAMES_ONLY
+        ? s.match.wj
+            .split(/、|, /)
+            .map((n) => shownName(n, s.match.roster.find((r) => r.kind === 'player' && r.name === n)?.id ?? n))
+            .join(L('、', ', '))
+        : s.match.wj;
+      this.ticker(L(`${wj} 加入了！正式开局`, `${wj} joined! New round`), 'bonus');
     }
     (this.overlay.querySelector('.revive') as HTMLElement).hidden = !(this.adsAvailable && g.canRevive());
     // Timer (fixed-width tabular digits): red glass in the hunt, warm red digits in the last 30 s.
@@ -1230,12 +1250,14 @@ export class ArenaUi {
       <div class="acts">${host ? `<button class="btn primary" data-a="again">${L('再来一局', 'Play again')}</button>` : `<span class="chip">${L('等待房主开下一局…', 'Waiting for the host…')}</span>`}</div>
     </div>`;
     const label = this.results.querySelector('.rankbig span') as HTMLElement;
-    label.textContent = mine ? L(ORD_ZH[rankNo - 1] ?? `第 ${rankNo} 名`, ORD_EN[rankNo - 1] ?? `#${rankNo}`) : champ ? champ.name : '';
+    // Standings come from the host with its names: show them as this client does everywhere else.
+    const champName = champ ? shownName(champ.name, champ.id) : '';
+    label.textContent = mine ? L(ORD_ZH[rankNo - 1] ?? `第 ${rankNo} 名`, ORD_EN[rankNo - 1] ?? `#${rankNo}`) : champName;
     // One context line: who won (when it was not me), or that I am spectating; a new level unlock.
     const line = this.results.querySelector('.line') as HTMLElement;
     if (!mine) line.textContent = L('观战中', 'Spectating');
     else if (champ && champ.id !== localId) {
-      line.append(`👑 ${L('冠军', 'Winner')} `, Object.assign(document.createElement('b'), { textContent: champ.name }), ` · ${massText(champ.mass)}`);
+      line.append(`👑 ${L('冠军', 'Winner')} `, Object.assign(document.createElement('b'), { textContent: champName }), ` · ${massText(champ.mass)}`);
     }
     if (earned.unlocked) line.append(`${line.textContent ? ' · ' : ''}🔓 ${L('解锁新关卡', 'New level unlocked')}: `, Object.assign(document.createElement('b'), { textContent: earned.unlocked }));
     line.hidden = !line.textContent;

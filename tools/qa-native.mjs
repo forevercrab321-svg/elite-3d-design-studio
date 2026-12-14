@@ -118,6 +118,68 @@ const report = (label, a) => {
   ok(a.overflow.length === 0, `${label}: no clipped labels ${a.overflow.length ? '— ' + a.overflow.slice(0, 4).join(' | ') : ''}`);
 };
 
+const GEN = /^(闪电|铁皮|迷你|暴走|磁力|霓虹|咕噜|午夜|火箭|滚滚|幸运|摇摆)|^(Speedy|Rusty|Tiny|Turbo|Zappy|Neon|Hungry|Shadow|Rocket|Rolling|Lucky|Wobbly) /;
+const nickText = (sel) => p.$eval(sel, (e) => e.value || e.textContent);
+/** Store E7 / E5 in the home settings sheet: generated name read-only + 🎲; "Delete my data" behind two confirmations. */
+async function settingsChecks() {
+  const S = '#ge-hub .sheet[data-sheet="settings"]';
+  ok((await p.$$(`${S} input:not([type="range"])`)).length === 0, 'settings has no text input (the nickname cannot be typed in the app)');
+  const n0 = await nickText(`${S} .nick`);
+  ok(GEN.test(n0) && n0 !== 'Thumb', `settings shows a generated name, not ?name= (${n0})`);
+  let n1 = n0;
+  for (let i = 0; i < 6 && n1 === n0; i++) {
+    await p.tap(`${S} [data-n="roll"]`);
+    n1 = await nickText(`${S} .nick`);
+  }
+  ok(n1 !== n0 && GEN.test(n1), `🎲 re-rolls the generated name (${n0} → ${n1})`);
+  const del = await p.$(`${S} [data-n="delete"]`);
+  ok(!!del, 'settings has a "Delete my data" row');
+  if (!del) return;
+  await del.scrollIntoViewIfNeeded();
+  await p.waitForTimeout(200);
+  await shot('01-home-settings-delete-row');
+  const local = () => p.evaluate(() => JSON.stringify(Object.entries(localStorage).filter(([k]) => k.startsWith('grow-')).sort()));
+  const before = await local();
+  await del.tap();
+  await p.waitForSelector('.ge-confirm', { timeout: 5000 });
+  const t1 = await p.$eval('.ge-confirm h3', (e) => e.textContent);
+  ok(/delete/i.test(t1), `tap opens the first confirmation (${t1})`);
+  await shot('07-delete-confirm-1');
+  report('delete card 1', await audit('.ge-confirm button, .ge-confirm h3'));
+  // A double tap: the second tap lands on the next card the moment it appears (watched in the page,
+  // so slow software rendering cannot space the taps out).
+  await p.evaluate(() => {
+    const mo = new MutationObserver(() => {
+      const b = document.querySelector('.ge-confirm .yes.danger');
+      if (!b) return;
+      mo.disconnect();
+      window.__secondTap = { disabled: b.disabled };
+      b.click();
+    });
+    mo.observe(document.body, { childList: true, subtree: true });
+  });
+  await p.tap('.ge-confirm .yes');
+  await p.waitForSelector('.ge-confirm .yes.danger', { timeout: 5000 });
+  const second = await p.evaluate(() => window.__secondTap);
+  ok(second?.disabled === true, `second card: "Delete forever" is not armed yet when it appears (${JSON.stringify(second)})`);
+  ok(!!(await p.$('.ge-confirm .yes.danger')) && !(await p.$('.ge-status')), 'a double tap does not get through both cards');
+  await p.waitForTimeout(800);
+  await shot('07-delete-confirm-2');
+  report('delete card 2', await audit('.ge-confirm button, .ge-confirm h3'));
+  await p.tap('.ge-confirm .yes.danger');
+  await p.waitForSelector('.ge-status', { timeout: 5000 });
+  await shot('07-delete-busy');
+  // The sandbox blocks Supabase: the deletion must fail cleanly, as on a phone in flight mode.
+  await p.waitForSelector('.ge-status .row:not([hidden]) button', { timeout: 60000 });
+  const res = await p.$eval('.ge-status', (e) => e.textContent);
+  ok(/Not deleted/.test(res) && /internet/.test(res), `offline: says deletion needs a connection ("${res.slice(0, 80)}…")`);
+  await shot('07-delete-offline');
+  report('delete result card', await audit('.ge-status button, .ge-status h3'));
+  ok((await local()) === before, 'offline: nothing on the device was cleared');
+  await p.tap('.ge-status button');
+  ok(!(await p.$('.ge-status, .ge-confirm')), 'OK closes the result card');
+}
+
 // ── 1. Cold start → room browser ────────────────────────────────────────────────────────────
 const t0 = Date.now();
 await p.goto(`${base}?lang=en&name=Thumb&quality=low`);
@@ -142,7 +204,7 @@ for (const [btn, sheet, label] of [['friends', 'friends', 'friends sheet'], ['ci
   await p.waitForTimeout(350); // slide-in
   await shot(`01-home-${sheet}`);
   report(label, await audit(`#ge-hub .sheet[data-sheet="${sheet}"] button, #ge-hub .sheet[data-sheet="${sheet}"] input, #ge-hub .sheet[data-sheet="${sheet}"] a`));
-  if (sheet === 'settings') ok(!!(await p.$('#ge-hub .sheet[data-sheet="settings"] input.nick')), 'the nickname is editable in settings');
+  if (sheet === 'settings') await settingsChecks();
   await p.tap(`#ge-hub .sheet[data-sheet="${sheet}"] .x`);
   ok(await p.evaluate((s) => document.querySelector(`#ge-hub .sheet[data-sheet="${s}"]`)?.hidden === true, sheet), `${label}: ✕ closes it`);
 }
@@ -211,6 +273,26 @@ ok(true, '"Leave" returns to the lobby');
 await p.waitForTimeout(800);
 await shot('05-lobby');
 report('lobby', await audit('#arena .lobby button, #arena .lobby input, #arena .lobby .chip, #arena .lobby .title, #arena .lobby .brand'));
+
+// ── 3b. In-room settings: generated name read-only, delete row ───────────────────────────────
+await p.tap('#arena [data-a="settings"]');
+const panelUp = await p.waitForSelector('#arena .panel:not([hidden]) .nick', { timeout: 5000 }).then(() => true, () => false);
+ok(panelUp, 'in-room settings panel opens');
+if (panelUp) {
+  ok((await p.$$('#arena .panel input:not([type="range"])')).length === 0, 'in-room settings: no text input');
+  const rn0 = await nickText('#arena .panel .nick');
+  let rn1 = rn0;
+  for (let i = 0; i < 6 && rn1 === rn0; i++) {
+    await p.tap('#arena .panel [data-a="roll"]');
+    rn1 = await nickText('#arena .panel .nick');
+  }
+  const lobbyName = await p.evaluate(() => window.__ARENA__.session.name);
+  ok(GEN.test(rn0) && GEN.test(rn1) && rn0 !== rn1 && lobbyName === rn1, `in-room 🎲 re-rolls the name used in the room (${rn0} → ${rn1})`);
+  ok(!!(await p.$('#arena .panel [data-a="delete"]')), 'in-room settings has "Delete my data"');
+  await shot('05-room-settings');
+  report('room settings', await audit('#arena .panel button, #arena .panel input, #arena .panel a'));
+  await p.evaluate(() => window.__ARENA__.back());
+}
 
 // ── 4. Invite link points at the public site, not the app's own origin ────────────────────
 const invite = await p.$('#arena [data-a="copy"]');

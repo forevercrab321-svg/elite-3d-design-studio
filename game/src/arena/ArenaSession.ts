@@ -8,6 +8,7 @@ import { L } from '../i18n';
 import { CITIES, cityById } from '../world/cities';
 import type { ArenaGame, EatenEvent, RosterEntry, Standing, WireState } from './ArenaGame';
 import { cleanName } from './nameFilter';
+import { AI_NAMES } from './autoName';
 
 /**
  * Lobby, match flow and host authority on top of a Net.
@@ -84,7 +85,6 @@ export interface SessionHooks {
   changed(): void;
 }
 
-const BOT_NAMES = ['Rustbucket', 'Magna', 'Gearjaw', 'Scrapper', 'Hoover-9', 'Chomp'];
 
 export class ArenaSession {
   match: MatchState;
@@ -376,7 +376,7 @@ export class ArenaSession {
     const warmup = this.warmupReady();
     const roster: RosterEntry[] = players.map((p, i) => ({ id: p.id, slot: i, kind: 'player', name: p.name, vehicle: p.vehicle, skin: p.skin, horn: p.horn, hat: p.hat }));
     if (this.bots || warmup) {
-      const seedNames = [...BOT_NAMES];
+      const seedNames = [...AI_NAMES];
       for (let slot = roster.length; slot < maxPlayersFor(this.city); slot++) {
         const name = seedNames.splice(Math.floor(Math.random() * seedNames.length), 1)[0];
         // Rivals show off a random shop skin and horn half of the time.

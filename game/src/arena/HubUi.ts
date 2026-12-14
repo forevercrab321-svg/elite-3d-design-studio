@@ -11,6 +11,7 @@ import { loadSettings, saveSettings } from '../settings';
 import { progress } from './progress';
 import { ArenaPanels, type PanelHooks } from './ArenaPanels';
 import { GE_TOKENS } from './uiTokens';
+import { shownName } from './autoName';
 
 /**
  * The home screen (主页): one screen, one thing. The player's machine stands big in 3D in the
@@ -164,6 +165,7 @@ body:has(#ge-hub) .ge-dash, body:has(#ge-hub) .ge-full, body:has(#ge-hub) #hud {
 /* Settings */
 #ge-hub .set { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; gap: var(--ge-s3); margin-bottom: var(--ge-s3); font-size: var(--ge-fs-sm); font-weight: 800; color: var(--ge-muted); }
 #ge-hub .set .row input.nick { flex: 1; }
+#ge-hub output.nick { display: flex; align-items: center; flex: 1; min-width: 0; min-height: var(--ge-tap); box-sizing: border-box; padding: 8px 12px; border-radius: var(--ge-r2); background: rgba(255,255,255,.06); color: var(--ge-ink); font-size: var(--ge-fs-lg); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #ge-hub .set.del { margin-top: var(--ge-s3); padding-top: var(--ge-s3); border-top: 1px solid var(--ge-line); }
 #ge-hub .btn.danger { background: rgba(229,72,59,.16); color: #ff9a8d; box-shadow: inset 0 0 0 1px rgba(255,138,122,.35); }
 #ge-hub .btn.danger:hover:not(:disabled) { background: rgba(229,72,59,.26); }
@@ -223,6 +225,8 @@ export interface HubUiHooks {
   name(): string;
   setName(n: string): string;
   rerollName(): string;
+  /** Native apps: the name is always generated — shown read-only with 🎲, no text field. */
+  nameLocked?: boolean;
   /** Settings → "Delete my data" (absent: no such row, e.g. on portals). */
   deleteData?: () => void;
   vehicle(): VehicleLook;
@@ -611,7 +615,11 @@ export class HubUi {
     const pct = (v: number) => `${Math.round(v * 100)}%`;
     const body = this.el.querySelector('.setb') as HTMLElement;
     body.innerHTML = `
-      <label class="set">${L('昵称', 'Name')}<span class="row"><input class="nick grow" maxlength="16" autocomplete="off" enterkeyhint="done" aria-label="${L('昵称', 'Name')}"><button class="btn" data-n="roll" aria-label="${L('随机换一个昵称', 'Random name')}">🎲</button></span></label>
+      ${
+        this.hooks.nameLocked
+          ? `<div class="set">${L('昵称', 'Name')}<span class="row"><output class="nick grow" aria-live="polite"></output><button class="btn" data-n="roll" aria-label="${L('随机换一个昵称', 'Random name')}">🎲</button></span></div>`
+          : `<label class="set">${L('昵称', 'Name')}<span class="row"><input class="nick grow" maxlength="16" autocomplete="off" enterkeyhint="done" aria-label="${L('昵称', 'Name')}"><button class="btn" data-n="roll" aria-label="${L('随机换一个昵称', 'Random name')}">🎲</button></span></label>`
+      }
       <label class="set">${L('音乐', 'Music')}<span class="vol"><input type="range" min="0" max="100" step="5" data-k="music" value="${Math.round(s.music * 100)}"><span>${pct(s.music)}</span></span></label>
       <label class="set">${L('音效', 'Sound FX')}<span class="vol"><input type="range" min="0" max="100" step="5" data-k="sfx" value="${Math.round(s.sfx * 100)}"><span>${pct(s.sfx)}</span></span></label>
       <div class="set">${L('语言', 'Language')}<div class="seg" role="radiogroup" aria-label="${L('语言', 'Language')}"><button role="radio" data-lang="zh" aria-checked="${lang === 'zh'}">中文</button><button role="radio" data-lang="en" aria-checked="${lang === 'en'}">English</button></div></div>
@@ -619,10 +627,12 @@ export class HubUi {
       <div class="hint keys">${L('键盘：W/S 前进倒车 · A/D 转向 · 空格冲刺 · 1–6 表情 · H 喇叭 · V 视角', 'Keys: W/S drive · A/D steer · SPACE dash · 1–6 emotes · H horn · V camera')}</div>
       <div class="links"><a href="${import.meta.env.BASE_URL}legal/privacy.html" target="_blank" rel="noopener">${L('隐私政策', 'Privacy')}</a><a href="${import.meta.env.BASE_URL}legal/terms.html" target="_blank" rel="noopener">${L('用户协议', 'Terms')}</a><a href="${import.meta.env.BASE_URL}legal/credits.html" target="_blank" rel="noopener">${L('致谢', 'Credits')}</a></div>
       ${this.hooks.deleteData ? `<div class="set del">${L('数据', 'Data')}<span><button class="btn danger" data-n="delete">${L('删除我的数据', 'Delete my data')}</button></span></div>` : ''}`;
-    const nick = body.querySelector('input.nick') as HTMLInputElement;
+    const nick = body.querySelector('.nick') as HTMLInputElement | HTMLOutputElement;
     nick.value = this.hooks.name();
-    nick.onchange = () => (nick.value = this.hooks.setName(nick.value));
-    nick.onkeydown = (e) => e.key === 'Enter' && nick.blur();
+    if (nick instanceof HTMLInputElement) {
+      nick.onchange = () => (nick.value = this.hooks.setName(nick.value));
+      nick.onkeydown = (e) => e.key === 'Enter' && nick.blur();
+    }
     (body.querySelector('[data-n="roll"]') as HTMLButtonElement).onclick = () => (nick.value = this.hooks.rerollName());
     const del = body.querySelector('[data-n="delete"]') as HTMLButtonElement | null;
     if (del) del.onclick = () => this.hooks.deleteData?.();
@@ -732,7 +742,8 @@ export class HubUi {
     if (btnCls) btn.classList.add(btnCls);
     btn.disabled = r.full;
     btn.dataset.join = r.code;
-    const name = r.host || L('玩家', 'Player');
+    // Native apps never show a typed host name: shownName seeds the generated one with the room code.
+    const name = shownName(r.host || L('玩家', 'Player'), r.code);
     (d.querySelector('.nm') as HTMLElement).textContent = L(`${name}的房间`, `${name}'s room`);
     const city = cityById(r.city);
     (d.querySelector('.city') as HTMLElement).textContent = city ? `📍 ${L(city.nameZh, city.name)}` : '';

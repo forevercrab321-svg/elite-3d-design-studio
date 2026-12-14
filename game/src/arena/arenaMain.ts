@@ -21,7 +21,7 @@ import { ArenaSession, type MatchState } from './ArenaSession';
 import { ArenaUi } from './ArenaUi';
 import { HubUi, type HubChoice } from './HubUi';
 import { HomeGarage } from './HomeGarage';
-import { autoName, reroll } from './autoName';
+import { autoName, GENERATED_NAMES_ONLY, reroll } from './autoName';
 import { runDeleteFlow } from '../ui/deleteData';
 import { VEHICLE_ORDER, type VehicleLook } from '../config/vehicles';
 import { cleanName } from './nameFilter';
@@ -58,7 +58,15 @@ export async function runArena(ctx: AppContext): Promise<void> {
     ui.notice(camMode === 'first' ? L('🎥 第一人称视角', '🎥 First-person view') : L('🎥 第三人称视角', '🎥 Follow view'));
     track('camera_mode', { mode: camMode });
   };
-  let nickname = cleanName(params.get('name') ?? savedName() ?? (await portal.playerName()), randomName);
+  // Native apps (store-checklist E7): always the generated name; a name typed before (a test build,
+  // an older version) is dropped on the first launch, and ?name= is ignored.
+  if (GENERATED_NAMES_ONLY)
+    try {
+      localStorage.removeItem('grow-arena-name');
+    } catch {
+      /* private mode */
+    }
+  let nickname = GENERATED_NAMES_ONLY ? randomName : cleanName(params.get('name') ?? savedName() ?? (await portal.playerName()), randomName);
   const platform = portal.name;
   // Settings → "Delete my data": the apps (store requirement) and our own site; not on portals,
   // whose own account / save (CrazyGames Data module) we do not control.
@@ -202,6 +210,7 @@ export async function runArena(ctx: AppContext): Promise<void> {
         }
         return nickname;
       },
+      nameLocked: GENERATED_NAMES_ONLY,
       deleteData: canDeleteData ? () => void runDeleteFlow() : undefined,
       vehicle: () => homeVehicle,
       setVehicle: (v) => {
@@ -371,7 +380,7 @@ export async function runArena(ctx: AppContext): Promise<void> {
     ui.onPublic = (pub) => track('room_public', { pub });
   }
   // [platform-room] Portal login while running (CrazyGames): adopt the account name unless the player typed one.
-  portal.onPlayerNameChange = (n) => void (n && !params.get('name') && !savedName() && (session.setNickname(n), ui.renderLobby()));
+  portal.onPlayerNameChange = (n) => void (n && !GENERATED_NAMES_ONLY && !params.get('name') && !savedName() && (session.setNickname(n), ui.renderLobby()));
   const prog0 = progress();
   session.setCosmetics(prog0.skin, prog0.horn, prog0.hat);
   ui.installPanels({

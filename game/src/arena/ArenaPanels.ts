@@ -38,6 +38,8 @@ const CSS = `
 #arena .panel .note { font-size: 11.5px; opacity: .78; line-height: 1.6; }
 #arena .panel .set { display: grid; grid-template-columns: 110px 1fr 44px; gap: 12px; align-items: center; margin-bottom: 14px; font-size: 13px; font-weight: 700; }
 #arena .panel .set input[type=range] { width: 100%; height: 44px; margin: 0; accent-color: #ffb347; pointer-events: auto; }
+#arena .panel .set output.nick { display: flex; align-items: center; min-width: 0; min-height: 44px; box-sizing: border-box; padding: 6px 12px; border-radius: 10px; background: rgba(255,255,255,.06); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#arena .panel .set .roll { min-width: 44px; min-height: 44px; padding: 0; pointer-events: auto; }
 #arena .panel .del { margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.1); }
 #arena .panel .btn.danger { min-height: 44px; background: rgba(229,72,59,.16); color: #ff9a8d; box-shadow: inset 0 0 0 1px rgba(255,138,122,.35); pointer-events: auto; }
 #arena .panel .set input.nick { width: 100%; min-width: 0; min-height: 44px; box-sizing: border-box; font: inherit; font-size: 14px; color: inherit; padding: 6px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,.18); background: rgba(0,0,0,.3); pointer-events: auto; }
@@ -79,7 +81,7 @@ export interface PanelHooks {
   /** Coins changed (the lobby shows the balance). */
   changed(): void;
   /** The player's nickname (auto-generated; editing it is optional and lives in settings). */
-  nickname?: { get(): string; set(name: string): string };
+  nickname?: { get(): string; set(name: string): string; reroll?(): string; locked?: boolean };
   /** Settings → "Delete my data" (absent: no such row, e.g. on portals). */
   deleteData?: () => void;
 }
@@ -249,7 +251,13 @@ export class ArenaPanels {
     const pct = (v: number) => `${Math.round(v * 100)}%`;
     this.el.innerHTML = `<div class="card" role="dialog" aria-label="${L('设置', 'Settings')}" style="width:min(480px,100%)">
       <div class="hd"><h2>⚙ ${L('设置', 'SETTINGS')}</h2><button class="x" aria-label="${L('关闭', 'Close')}">✕</button></div>
-      ${this.hooks.nickname ? `<label class="set">${L('昵称', 'Name')}<input class="nick" maxlength="16" aria-label="${L('昵称', 'Name')}"><span></span></label>` : ''}
+      ${
+        !this.hooks.nickname
+          ? ''
+          : this.hooks.nickname.locked
+            ? `<div class="set">${L('昵称', 'Name')}<output class="nick" aria-live="polite"></output><button class="btn roll" data-a="roll" aria-label="${L('随机换一个昵称', 'Random name')}">🎲</button></div>`
+            : `<label class="set">${L('昵称', 'Name')}<input class="nick" maxlength="16" aria-label="${L('昵称', 'Name')}"><span></span></label>`
+      }
       <label class="set">${L('音乐', 'Music')}<input type="range" min="0" max="100" step="5" data-k="music" value="${Math.round(s.music * 100)}"><span>${pct(s.music)}</span></label>
       <label class="set">${L('音效', 'Sound FX')}<input type="range" min="0" max="100" step="5" data-k="sfx" value="${Math.round(s.sfx * 100)}"><span>${pct(s.sfx)}</span></label>
       <div class="set">${L('语言', 'Language')}<div class="langs"><button class="btn${lang === 'zh' ? ' primary' : ''}" data-lang="zh">中文</button><button class="btn${lang === 'en' ? ' primary' : ''}" data-lang="en">English</button></div><span></span></div>
@@ -259,11 +267,13 @@ export class ArenaPanels {
     </div>`;
     this.el.hidden = false;
     (this.el.querySelector('.x') as HTMLButtonElement).onclick = () => this.close();
-    const nick = this.el.querySelector('input.nick') as HTMLInputElement | null;
+    const nick = this.el.querySelector('.nick') as HTMLInputElement | HTMLOutputElement | null;
     if (nick && this.hooks.nickname) {
       const hk = this.hooks.nickname;
       nick.value = hk.get();
-      nick.onchange = () => (nick.value = hk.set(nick.value));
+      if (nick instanceof HTMLInputElement) nick.onchange = () => (nick.value = hk.set(nick.value));
+      const roll = this.el.querySelector('[data-a="roll"]') as HTMLButtonElement | null;
+      if (roll && hk.reroll) roll.onclick = () => (nick.value = hk.reroll!());
     }
     const del = this.el.querySelector('[data-a="delete"]') as HTMLButtonElement | null;
     if (del) del.onclick = () => this.hooks.deleteData?.();

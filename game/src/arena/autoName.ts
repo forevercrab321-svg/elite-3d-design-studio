@@ -1,26 +1,21 @@
-import { L } from '../i18n';
+import { L, lang } from '../i18n';
+import { NATIVE_BUILD } from '../platform/Platform';
 import { cleanName } from './nameFilter';
+import { ADJ, NOUN, pairFromText, pairText, seededPair, validPair, type NamePair } from './nameWords';
 
 /**
- * Auto-generated nickname (adjective + noun) so a first-time player never has to type before
- * playing. The pair of indices is remembered (not the text), so the same player reads as
- * "闪电齿轮" in Chinese and "Speedy Gear" in English. Every name stays ≤ 16 characters and still
+ * Auto-generated nickname (adjective + noun, nameWords.ts) so a first-time player never has to
+ * type before playing. The pair of indices is remembered (not the text), so the same player reads
+ * as "闪电齿轮" in Chinese and "Speedy Gear" in English. Every name stays ≤ 16 characters and still
  * goes through the name filter like any typed name.
  */
-const ADJ: [zh: string, en: string][] = [
-  ['闪电', 'Speedy'], ['铁皮', 'Rusty'], ['迷你', 'Tiny'], ['暴走', 'Turbo'], ['磁力', 'Zappy'], ['霓虹', 'Neon'],
-  ['咕噜', 'Hungry'], ['午夜', 'Shadow'], ['火箭', 'Rocket'], ['滚滚', 'Rolling'], ['幸运', 'Lucky'], ['摇摆', 'Wobbly'],
-];
-const NOUN: [zh: string, en: string][] = [
-  ['齿轮', 'Gear'], ['扳手', 'Wrench'], ['螺丝', 'Bolt'], ['铲车', 'Dozer'], ['吞吞', 'Muncher'], ['活塞', 'Piston'],
-  ['小钢炮', 'Rover'], ['铁罐', 'Can'], ['磁铁', 'Magnet'], ['废铁王', 'Scrapper'], ['飞轮', 'Flywheel'], ['电池', 'Battery'],
-];
 const KEY = 'grow-arena-autoname';
 
-function pair(): [number, number] {
+function pair(): NamePair {
   try {
     const m = /^(\d+),(\d+)$/.exec(localStorage.getItem(KEY) ?? '');
-    if (m && Number(m[1]) < ADJ.length && Number(m[2]) < NOUN.length) return [Number(m[1]), Number(m[2])];
+    const p = m ? [Number(m[1]), Number(m[2])] : null;
+    if (validPair(p)) return p;
   } catch {
     /* storage blocked: a fresh name each visit */
   }
@@ -28,8 +23,8 @@ function pair(): [number, number] {
 }
 
 /** Pick a new adjective + noun pair (and remember it). */
-export function reroll(): [number, number] {
-  const p: [number, number] = [Math.floor(Math.random() * ADJ.length), Math.floor(Math.random() * NOUN.length)];
+export function reroll(): NamePair {
+  const p: NamePair = [Math.floor(Math.random() * ADJ.length), Math.floor(Math.random() * NOUN.length)];
   try {
     localStorage.setItem(KEY, p.join(','));
   } catch {
@@ -41,8 +36,30 @@ export function reroll(): [number, number] {
 const fallback = () => `${L('玩家', 'Player')}${Math.floor(Math.random() * 900 + 100)}`;
 
 /** This player's generated name in the current language. */
-export function autoName(p: [number, number] = pair()): string {
-  const [a, n] = p;
-  return cleanName(L(`${ADJ[a][0]}${NOUN[n][0]}`, `${ADJ[a][1]} ${NOUN[n][1]}`), fallback());
+export function autoName(p: NamePair = pair()): string {
+  return cleanName(pairText(p, lang), fallback());
 }
 
+/**
+ * Native apps (App Store / Google Play, store-checklist E7): no text a person typed is ever shown.
+ * Our own nickname is always a generated one, and every other player's name on screen comes from
+ * shownName() instead of the text in their presence.
+ */
+export const GENERATED_NAMES_ONLY: boolean = NATIVE_BUILD;
+
+/** AI rivals' names (ArenaSession): our own text, shown unchanged everywhere. */
+export const AI_NAMES: readonly string[] = ['Rustbucket', 'Magna', 'Gearjaw', 'Scrapper', 'Hoover-9', 'Chomp'];
+
+/**
+ * The name to show for a player whose wire name is `raw` and whose id is `seed` (peer id; the room
+ * code for a room-browser host). Website / portal builds: `raw` (already filtered), unchanged.
+ * Native: an AI rival keeps its name; a generated name (another app, or a site player who kept the
+ * generated one) is shown as that same name in this viewer's language, so friends see the name the
+ * player sees for themselves; anything else (a typed name) becomes the generated name seeded by the
+ * id — the same on every client, never the typed text.
+ */
+export function shownName(raw: string, seed: string, generatedOnly = GENERATED_NAMES_ONLY): string {
+  if (!generatedOnly) return raw;
+  if (AI_NAMES.includes(raw)) return raw;
+  return pairText(pairFromText(raw) ?? seededPair(seed), lang);
+}

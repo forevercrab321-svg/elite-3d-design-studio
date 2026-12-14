@@ -22,6 +22,7 @@ import type { Cluster } from '../world/scrapCity';
 import type { ObjectTypeId } from '../config/objects';
 import { ArenaBot } from './ArenaBot';
 import { botSkill } from './progress';
+import { shownName } from './autoName';
 import { EMOTES, GooglyEyes, HORN, killQuip } from './comedy';
 import { hatById, hornById, skinById, type HornSound } from '../config/cosmetics';
 import { Hat } from '../entities/Hat';
@@ -62,7 +63,10 @@ export interface Actor {
   kind: ActorKind;
   /** Simulated on this client (its own machine, or AI rivals on the host). */
   owned: boolean;
+  /** The name shown on this client (feeds, tags, board): autoName.shownName of the roster name. */
   name: string;
+  /** The roster's own name, as the host announced it (standings go out with this one). */
+  wireName: string;
   vehicle: VehicleDef;
   model: PlayerModel;
   ring: THREE.Mesh;
@@ -302,7 +306,8 @@ export class ArenaGame {
       slot: r.slot,
       kind,
       owned: kind === 'local' || (kind === 'bot' && this.isHost()),
-      name: r.name,
+      name: shownName(r.name, r.id),
+      wireName: r.name,
       vehicle,
       model,
       ring,
@@ -1329,7 +1334,7 @@ export class ArenaGame {
   // ── Results ────────────────────────────────────────────────────────────────
   standings(): Standing[] {
     if (this.hunt) return this.huntStandings(this.hunt);
-    const list = this.actors.map((a) => ({ id: a.id, name: a.name, slot: a.slot, mass: a.mass, kills: a.kills, deaths: a.deaths, objects: a.objects, alive: !a.eliminated, eliminatedAt: a.eliminatedAt, rank: 0 }));
+    const list = this.actors.map((a) => ({ id: a.id, name: a.wireName, slot: a.slot, mass: a.mass, kills: a.kills, deaths: a.deaths, objects: a.objects, alive: !a.eliminated, eliminatedAt: a.eliminatedAt, rank: 0 }));
     list.sort((p, q) => (p.alive !== q.alive ? (p.alive ? -1 : 1) : p.alive ? q.mass - p.mass : q.eliminatedAt - p.eliminatedAt));
     list.forEach((s, i) => (s.rank = i + 1));
     return list.map(({ eliminatedAt: _e, ...s }) => s);
@@ -1340,7 +1345,7 @@ export class ArenaGame {
    * below everyone still running, the later catch higher; players who left rank last.
    */
   private huntStandings(h: Hunt): Standing[] {
-    const list = this.actors.map((a) => ({ id: a.id, name: a.name, slot: a.slot, mass: h.scoreOf(a), kills: a.kills, deaths: a.deaths, objects: a.objects, alive: !h.caught.has(a.id) && !a.left, caughtAt: h.caught.get(a.id) ?? (a.left ? -1 : Infinity), rank: 0 }));
+    const list = this.actors.map((a) => ({ id: a.id, name: a.wireName, slot: a.slot, mass: h.scoreOf(a), kills: a.kills, deaths: a.deaths, objects: a.objects, alive: !h.caught.has(a.id) && !a.left, caughtAt: h.caught.get(a.id) ?? (a.left ? -1 : Infinity), rank: 0 }));
     list.sort((p, q) => (p.alive !== q.alive ? (p.alive ? -1 : 1) : p.alive ? q.mass - p.mass : q.caughtAt - p.caughtAt));
     list.forEach((s, i) => (s.rank = i + 1));
     return list.map(({ caughtAt: _c, ...s }) => s);
