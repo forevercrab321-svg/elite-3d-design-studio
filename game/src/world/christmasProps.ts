@@ -190,7 +190,7 @@ function canePath(base: Vec, up: Vec, hook: Vec, len: number, R: number): THREE.
  * A fir: stacked whorls from `y0` to `y0 + H`, bottom radius R. Baubles, bulbs and tinsel are
  * added by the caller. Returns the whorl list (bottom radius, top radius, base y) for decoration.
  */
-function firStack(b: Adder, R: number, H: number, y0: number, whorls: number, seg: number, seed: number, snow = true, topRatio = 0): { rb: number; rt: number; y: number; h: number }[] {
+function firStack(b: Adder, R: number, H: number, y0: number, whorls: number, seg: number, seed: number, snow = true, topRatio = 0, skirt = 0): { rb: number; rt: number; y: number; h: number }[] {
   const out: { rb: number; rt: number; y: number; h: number }[] = [];
   // Overall silhouette: radius falls from R at the base to R·topRatio at the top (0 = a point).
   const at = (f: number) => R * (1 - f * (1 - topRatio) * (topRatio > 0 ? 1 : 0.86));
@@ -201,9 +201,11 @@ function firStack(b: Adder, R: number, H: number, y0: number, whorls: number, se
     const h = H * (t1 - t0) * 1.35;
     const rb = at(t0);
     const rt = Math.max(R * 0.04, at(t1)) * 0.55;
-    const tips = Math.round(9 + rb * 2.2);
-    const droop = h * 0.12;
-    b.add('fir', firWhorl(rb, rt, h, y, seg, tips, droop, seed + k * 1.7));
+    // A skirted whorl hangs in a few big bough lobes the lathe can resolve (≥ 3 segments each);
+    // more tips than seg / 2 alias into a smooth, plate-like rim.
+    const tips = skirt > 0 ? Math.min(Math.round(5 + rb * 0.6), Math.floor(seg / 3)) : Math.round(9 + rb * 2.2);
+    const droop = h * (0.12 + 0.2 * skirt);
+    b.add('fir', firWhorl(rb, rt, h, y, seg, tips, droop, seed + k * 1.7, skirt));
     if (snow) b.add('snow', whorlSnow(rb, rt, h, y, seg, tips, droop, seed + k * 1.7));
     out.push({ rb, rt, y, h });
   }
@@ -1391,6 +1393,17 @@ function treeTrunk(t: ObjectType): PropParts {
   b.add('wood', lathe([[1.7, 5.9], [1.5, 7], [1.35, H - 0.5], [1.3, H], [0.001, H]], 16));
   for (let i = 0; i < 6; i++) b.add('wood', box(0.12, H - 7, 0.2), Math.cos(i) * 1.42, 7 + (H - 7) / 2, Math.sin(i) * 1.42, 0, -i, 0);
   b.add('snow', lump(R * 0.95, 0.25, R * 0.95, 2, 4), 0, 6.05, 0);
+  // A ring of short low boughs on the trunk between the stand and the lowest tier, so the
+  // trunk does not stand bare under the canopy; each droops and carries a strip of snow.
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * TAU + 0.35;
+    const y = 7.0 + (i % 3) * 0.9;
+    const len = 3.2 + (i % 2) * 0.9;
+    const bough = new THREE.ConeGeometry(1.1, len, 7).rotateZ(-Q).scale(1, 0.55, 1).translate(1.2 + len / 2, 0, 0).rotateZ(-0.32);
+    b.add('fir', bough.rotateY(-a), 0, y, 0);
+    const cap = new THREE.ConeGeometry(0.6, len * 0.8, 5).rotateZ(-Q).scale(1, 0.3, 1).translate(1.3 + len * 0.42, 0.45, 0).rotateZ(-0.32);
+    b.add('snow', cap.rotateY(-a), 0, y, 0);
+  }
   return b.build();
 }
 
@@ -1401,7 +1414,9 @@ function treeTier(t: ObjectType, seed: number): PropParts {
   const R = W / 2;
   // The three tiers continue one cone (base r 15 at 10 m → apex ~56 m): the lower two are frustums.
   const topRatio = W > 26 ? 0.62 : W > 18 ? 0.44 : 0;
-  const ws = firStack(b, R, H, 0, 5, 44, seed + W, true, topRatio);
+  // A full skirt: the tiers are seen from below (small machines, the plaza), where a shallow
+  // underside read as a stack of dark plates.
+  const ws = firStack(b, R, H, 0, 5, 44, seed + W, true, topRatio, 1);
   // Baubles: big, three materials, hung at the whorl edges.
   let n = 0;
   const roles: Role[] = ['festiveRed', 'gold', 'ice', 'festiveRed', 'gold'];

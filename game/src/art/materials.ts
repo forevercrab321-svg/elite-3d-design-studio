@@ -166,7 +166,9 @@ export class MaterialLibrary {
       witchGlow: std({ color: 0x2a1040, emissive: 0xa050ff, emissiveIntensity: 1.6, roughness: 0.3 }),
       // Christmas Village kit.
       snow: snowSurface(std({ color: 0xf2f6fb, ...tex(kit.plaster, 0.35), roughness: 0.82, metalness: 0, envMapIntensity: 0.9 })),
-      fir: std({ color: 0x2c4a34, ...tex(kit.cardboard, 1.4), roughness: 0.9, metalness: 0, envMapIntensity: 0.5 }),
+      // A faint green self-lift: needles scatter light, so a bough's shaded underside stays a deep
+      // lit fir green under the blue-hour sky instead of dropping to near-black.
+      fir: std({ color: 0x2c4a34, ...tex(kit.cardboard, 1.4), roughness: 0.9, metalness: 0, envMapIntensity: 0.5, emissive: 0x10241a, emissiveIntensity: 1 }),
       gold: std({ color: 0xe2b050, roughness: 0.28, metalness: 1, envMapIntensity: 1.3 }),
       gingerbread: std({ color: 0xb8743a, ...tex(kit.concrete, 1.1), roughness: 0.78, metalness: 0, envMapIntensity: 0.6 }),
       ice: phy({ color: 0xbfe6f2, roughness: 0.12, metalness: 0, transparent: true, opacity: 0.82, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.6, emissive: 0x16303a, emissiveIntensity: 1, depthWrite: true }),

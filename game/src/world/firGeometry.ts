@@ -12,10 +12,12 @@ const lathe = (pts: [number, number][], seg: number) => new THREE.LatheGeometry(
  * Fir whorl: a drooping, saw-edged skirt of branches (lathe profile, displaced per angle so the
  * outline breaks into branch tips that hang lower than the gaps). Base edge at y0, top at y0 + h.
  */
-export function firWhorl(rBot: number, rTop: number, h: number, y0: number, seg: number, tips: number, droop: number, seed: number): THREE.BufferGeometry {
+export function firWhorl(rBot: number, rTop: number, h: number, y0: number, seg: number, tips: number, droop: number, seed: number, skirt = 0): THREE.BufferGeometry {
+  // `skirt` (0–1) turns the shallow underside into a steep hanging fringe of branch tips right
+  // behind the edge, so a big whorl seen from below reads as boughs, not as a dark flat plate.
   const prof: [number, number][] = [
-    [rBot * 0.2, y0 + h * 0.45],
-    [rBot * 0.7, y0 + h * 0.1],
+    [rBot * 0.2, y0 + h * (0.45 + 0.1 * skirt)],
+    [rBot * (0.7 + 0.2 * skirt), y0 + h * (0.1 + 0.3 * skirt)],
     [rBot, y0],
     [rBot * 0.97, y0 + h * 0.06],
     [(rBot + rTop) / 2 + rBot * 0.04, y0 + h * 0.52],
