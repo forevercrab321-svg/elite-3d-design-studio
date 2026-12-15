@@ -5,7 +5,7 @@ import type { CityDef } from '../world/city';
 import { newRoomCode, normalizeCode, type HubLike, type HubRoom } from '../net/Hub';
 import { arenaConfig as A, roundSecondsFor } from '../config/arena';
 import { HALLOWEEN as HW, isHalloween } from '../config/halloween';
-import { isChristmas } from '../config/christmas';
+import { isChristmas, pickerOrder } from '../config/christmas';
 import { VEHICLES, VEHICLE_ORDER, type VehicleLook } from '../config/vehicles';
 import { skinById } from '../config/cosmetics';
 import { loadSettings, saveSettings } from '../settings';
@@ -588,7 +588,7 @@ export class HubUi {
     const list = this.el.querySelector('.clist') as HTMLElement;
     list.textContent = '';
     const cur = this.hooks.city();
-    for (const c of CITIES) {
+    for (const c of pickerOrder(CITIES)) {
       const open = unlocked(c);
       const b = document.createElement('button');
       b.className = 'crow';

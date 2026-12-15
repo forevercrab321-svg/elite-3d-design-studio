@@ -15,6 +15,18 @@ export const CHRISTMAS_CITY = 'christmas';
 
 export const isChristmas = (city: string | undefined): boolean => city === CHRISTMAS_CITY;
 
+/** Christmas season (1 Dec – 6 Jan, player's local date): the pickers list Christmas Village first. */
+export function christmasSeason(now = new Date()): boolean {
+  const m = now.getMonth();
+  return m === 11 || (m === 0 && now.getDate() <= 6);
+}
+
+/** Level-picker order: in season, Christmas Village moves to the top; otherwise campaign order. */
+export function pickerOrder<T extends { id: string }>(cities: readonly T[], now = new Date()): T[] {
+  if (!christmasSeason(now)) return [...cities];
+  return [...cities.filter((c) => isChristmas(c.id)), ...cities.filter((c) => !isChristmas(c.id))];
+}
+
 /**
  * Test harness only (`?test=1&xmas=1`): run the airdrop and the hats on any map, so the system can
  * be checked before or apart from the Christmas map itself. Never on in a normal page.

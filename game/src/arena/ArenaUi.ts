@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { arenaConfig as A, roundSecondsFor } from '../config/arena';
 import { HALLOWEEN as HW, HUNTERS, hunterName, isHalloween } from '../config/halloween';
+import { isChristmas, pickerOrder } from '../config/christmas';
 import { SLOT_COLORS, VEHICLES, VEHICLE_ORDER, type VehicleLook } from '../config/vehicles';
 import { CITIES, cityById } from '../world/cities';
 import type { ArenaGame, Standing } from './ArenaGame';
@@ -432,7 +433,7 @@ export class ArenaUi {
     const veh = VEHICLES[s.vehicle];
     const waiting = players.filter((p) => !p.isMe && p.id !== s.hostId() && !p.ready).length;
     const startLabel = s.warmupReady() ? `${L('先和 AI 热身', 'Warm up vs AI')}<small>${L('好友来了自动重开', 'restarts when a friend joins')}</small>` : L('开始比赛', 'Start');
-    const cityLabel = isHalloween(city.id) ? `🎃 ${L(city.nameZh, city.name)}` : `${city.level ? `${city.level} · ` : '★ '}${L(city.nameZh, city.name)}`;
+    const cityLabel = isHalloween(city.id) ? `🎃 ${L(city.nameZh, city.name)}` : isChristmas(city.id) ? `🎄 ${L(city.nameZh, city.name)}` : `${city.level ? `${city.level} · ` : '★ '}${L(city.nameZh, city.name)}`;
     // Re-renders (presence updates) must not close the rules or jump the scroll position.
     const rulesOpen = (this.lobby.querySelector('details.rules') as HTMLDetailsElement | null)?.open ?? false;
     const scrolls = [...this.lobby.querySelectorAll<HTMLElement>('.slots, .sheet .list')].map((e) => e.scrollTop);
@@ -455,7 +456,7 @@ export class ArenaUi {
         <div class="slots"></div>
       </div>
       <div class="foot">
-        <details class="rules"><summary><span class="rk">📖 ${L('规则', 'Rules')}</span><span class="rc">🦷 ${L('大 <b>25%</b> 就能吞掉对手', '<b>25%</b> bigger eats')}</span><span class="rc">♥ ${L('每人 <b>3</b> 条命', '<b>3</b> lives')}</span><span class="rc">⏱ <b>${roundSecondsFor(s.city) / 60}</b> ${L('分钟一局', 'min')}</span>${halloween ? `<span class="rc">👻 ${L('下半场被抓 = <b>0 分</b>', 'Caught in the 2nd half = <b>0</b>')}</span>` : ''}</summary><div class="full">${L(
+        <details class="rules"><summary><span class="rk">📖 ${L('规则', 'Rules')}</span><span class="rc">🦷 ${L('大 <b>25%</b> 就能吞掉对手', '<b>25%</b> bigger eats')}</span><span class="rc">♥ ${L('每人 <b>3</b> 条命', '<b>3</b> lives')}</span><span class="rc">⏱ <b>${roundSecondsFor(s.city) / 60}</b> ${L('分钟一局', 'min')}</span>${halloween ? `<span class="rc">👻 ${L('下半场被抓 = <b>0 分</b>', 'Caught in the 2nd half = <b>0</b>')}</span>` : ''}${isChristmas(s.city) ? `<span class="rc">🎅 ${L('圣诞老人空投礼物', 'Santa drops gifts')}</span>` : ''}</summary><div class="full">${L(
           `${halloween ? `万圣节小镇：一局 ${roundSecondsFor(s.city) / 60} 分钟，最多 ${HW.maxPlayers} 人。上半场（${HW.huntAt / 60} 分钟）照常吃东西长大，结束时你的质量就是你的分数。下半场所有车变回小车，${HUNTERS.map((h) => hunterName(h)[0]).join('、')} 三个最恐怖的 BOSS 从中央广场爬出来追人：被抓到分数清零并出局。BOSS 吃不掉也打不过。下半场地图某个角落藏着隐身的蛋之谷，每局位置不同：找到她、在她身边按喇叭 📯 叫醒她，拿到煎蛋背包——隐身 10 秒（BOSS 看不见你）并且分数 +1/3。地图上其他所有万圣节东西（南瓜、墓碑、骷髅、吸血鬼、狼人、女巫……）上半场都能被你的车吃掉。最后按分数排名——上半场落后的人，只要活到最后，就可能反超。<br>` : ''}规则：比对手大 25% 就能把它整个吞掉（得到它 60% 的质量）。每人 3 条命，被吞后留 45% 质量重生。${A.roundSeconds / 60} 分钟结束，或只剩一人，或地标被拆完。金色箱子、连击、第一滴血、吞掉第一名（悬赏）、拆掉地标最后一块都有奖励；落后的人吃东西有追赶加成；道具箱：⚡加速、🧲强磁、🛡护盾（不会被吃）；冲刺撞上吃不动的东西会被眩晕并掉质量。`,
           `${halloween ? `Halloween Town: a ${roundSecondsFor(s.city) / 60}-minute round for up to ${HW.maxPlayers} players. First half (${HW.huntAt / 60} min): eat and grow as usual — your mass at half time is your score. Second half: every machine shrinks back to small and the three bosses — ${HUNTERS.map((h) => hunterName(h)[1]).join(', ')} — crawl out of the central plaza to hunt you. Caught = score 0 and you're out. Bosses can't be eaten or beaten. Somewhere in the second half an invisible girl, Egg Valley, hides in a different corner every round: find her and HONK 📯 next to her to get her fried-egg backpack — 10 s of invisibility (the bosses can't see you) and +1/3 score. Everything else on the map (pumpkins, tombstones, skeletons, vampires, werewolves, witches…) is food for your machine in the first half. Final ranking is by score, so whoever is behind can still win by surviving.<br>` : ''}Rules: be 25% bigger than a rival to swallow it whole (you get 60% of its mass). 3 lives each; when eaten you respawn with 45% of your mass. The round ends after ${A.roundSeconds / 60} minutes, when one machine is left, or when the landmark is torn down. Golden crates, combos, first blood, the leader's bounty and the last landmark piece all pay extra; machines behind the leader get a catch-up bonus. Power-ups: ⚡ speed, 🧲 magnet, 🛡 shield (can't be eaten). Dashing into something you can't eat stuns you and costs mass.`,
         )}</div></details>
@@ -558,14 +559,15 @@ export class ArenaUi {
       this.renderLobby();
     };
     if (this.sheet === 'city') {
-      for (const c of CITIES) {
+      for (const c of pickerOrder(CITIES)) {
         const locked = c.level > prog.unlocked;
         const event = isHalloween(c.id);
+        const xmas = isChristmas(c.id);
         const b = document.createElement('button');
         b.className = 'city';
         b.setAttribute('aria-pressed', String(s.city === c.id));
         b.disabled = !s.isHost() || locked;
-        b.innerHTML = `<div class="nm"><b>${event ? '🎃' : c.level || '★'}</b><span></span></div><div class="tg"></div>`;
+        b.innerHTML = `<div class="nm"><b>${event ? '🎃' : xmas ? '🎄' : c.level || '★'}</b><span></span></div><div class="tg"></div>`;
         (b.querySelector('.nm span') as HTMLElement).textContent = `${L(c.nameZh, c.name)}${locked ? ' 🔒' : ''}`;
         (b.querySelector('.tg') as HTMLElement).textContent = locked ? L(`赢下第 ${c.level - 1} 关解锁`, `Win level ${c.level - 1} to unlock`) : `${L(c.taglineZh ?? c.tagline, c.tagline)}${event ? L(` · ${HW.maxPlayers} 人 · ${roundSecondsFor(c.id) / 60} 分钟`, ` · ${HW.maxPlayers} players · ${roundSecondsFor(c.id) / 60} min`) : ''}`;
         b.onclick = () => {
