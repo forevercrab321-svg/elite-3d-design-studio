@@ -544,7 +544,9 @@ export class ArenaSession {
     if (m.ph === 'playing' && g?.sleigh?.dirty) {
       this.writeSleigh(g.sleigh, m);
       m.t = g.matchTime;
-      this.net.emit('match', m);
+      // Without the absorbed bitset / recent eats: those are stale between beacons, and a guest
+      // would re-hide objects that were refilled since the last one.
+      this.net.emit('match', { ...m, abs: undefined, ev: undefined });
     }
     if (m.ph === 'countdown' && g) {
       if (g.countdown <= 0) this.setPhase('playing');

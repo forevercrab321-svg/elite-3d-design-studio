@@ -83,6 +83,8 @@ export const SLEIGH = {
   reachFactor: 0.15,
   /** At most this many gifts on the ground; the oldest one fades out when another lands. */
   maxLive: 14,
+  /** An unclaimed gift fades out after this long on the ground (s). */
+  maxGroundSeconds: 40,
   /** Kinds per drop: [weight, kind] (regular gifts). */
   mix: [
     [0.3, 0],

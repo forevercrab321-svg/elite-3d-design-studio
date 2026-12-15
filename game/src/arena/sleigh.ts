@@ -32,6 +32,14 @@ import type { Actor, ArenaGame } from './ArenaGame';
 export type PassWire = [number, number, number, number, number, number];
 export type GiftWire = [number, number, number, number, number, number, number, number];
 
+interface Plan {
+  ax: number;
+  az: number;
+  bx: number;
+  bz: number;
+  drops: { f: number; kind: number }[];
+}
+
 interface Pass {
   n: number;
   t0: number;
@@ -218,6 +226,9 @@ function ribbonGeometry(w: number, h: number, d: number): THREE.BufferGeometry {
   return mergeGeometries(clean)!;
 }
 
+/** Numeric key of an 8 m height cell (no string allocations in the per-pass line scans). */
+const cell = (i: number, j: number) => (i + 2048) * 4096 + (j + 2048);
+
 const hash = (n: number) => {
   const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
   return s - Math.floor(s);
@@ -251,7 +262,7 @@ export class Sleigh {
   private trailAt = 0;
   private readonly roundEnd: number;
   /** Tallest thing per 8 m cell of the map as built (same on every page): the sleigh flies over it. */
-  private readonly heights = new Map<string, number>();
+  private readonly heights = new Map<number, number>();
   private readonly profileOf = new Map<number, Float32Array>();
 
   constructor(private readonly g: ArenaGame) {
@@ -260,7 +271,7 @@ export class Sleigh {
     const put = (x: number, z: number, hx: number, hz: number, top: number) => {
       for (let i = Math.floor((x - hx) / 8); i <= Math.floor((x + hx) / 8); i++)
         for (let j = Math.floor((z - hz) / 8); j <= Math.floor((z + hz) / 8); j++) {
-          const k = `${i},${j}`;
+          const k = cell(i, j);
           if (top > (this.heights.get(k) ?? 0)) this.heights.set(k, top);
         }
     };
@@ -370,7 +381,18 @@ export class Sleigh {
   }
 
   /** The line, gift count and drop fractions of pass n (seeded). */
-  private plan(n: number): { ax: number; az: number; bx: number; bz: number; drops: { f: number; kind: number }[] } {
+  private plan(n: number): Plan {
+    let pl = this.plans.get(n);
+    if (!pl) {
+      pl = this.makePlan(n);
+      this.plans.set(n, pl);
+    }
+    return pl;
+  }
+
+  private readonly plans = new Map<number, Plan>();
+
+  private makePlan(n: number): Plan {
     const r = this.rng(n);
     r(); // interval
     const b = this.g.city.bounds;
@@ -461,7 +483,7 @@ export class Sleigh {
     for (let d = 0; d <= len; d += 4) {
       const ci = Math.floor((ax + ((bx - ax) * d) / len) / 8);
       const cj = Math.floor((az + ((bz - az) * d) / len) / 8);
-      for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) top = Math.max(top, this.heights.get(`${i},${j}`) ?? 0);
+      for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) top = Math.max(top, this.heights.get(cell(i, j)) ?? 0);
     }
     return top;
   }
@@ -484,7 +506,7 @@ export class Sleigh {
       const ci = Math.floor(x / 8);
       const cj = Math.floor(z / 8);
       let top = 0;
-      for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) top = Math.max(top, this.heights.get(`${i},${j}`) ?? 0);
+      for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) top = Math.max(top, this.heights.get(cell(i, j)) ?? 0);
       req[s] = Math.min(S.maxAltitude, Math.max(S.altitude, top + S.clearAbove));
     }
     // Climb early (look 28 m ahead and behind), then ease the steps out.
@@ -565,6 +587,11 @@ export class Sleigh {
         const gain = Math.round(Math.max(k.base, best.mass * k.share) * g.catchUp(best) * 10) / 10;
         this.applyEat(gift, best, Math.round(t * 100) / 100, gain, true);
         this.dirty = true;
+      } else if (t > gift.tr + gift.fall + S.maxGroundSeconds) {
+        // Unclaimed for too long (out of everyone's way): it fades out.
+        gift.eatBy = '';
+        gift.eatAt = Math.round(t * 100) / 100;
+        this.dirty = true;
       }
     }
     // Too many unclaimed gifts lying around: the oldest one fades out.
@@ -581,6 +608,9 @@ export class Sleigh {
   }
 
   private readonly skipped = new Set<number>();
+  /** My machine on this page and since when (a drop-in never inherits an older eat). */
+  private localId: string | null = null;
+  private localSince: number | null = null;
 
   /** A landing spot near (x, z) on open ground, or null when there is none nearby. */
   landingSpot(x: number, z: number, kind: number): { x: number; z: number } | null {
@@ -601,7 +631,7 @@ export class Sleigh {
   }
 
   /** Landing rules (Review Focus 1): in bounds, open ground, nothing about to swallow it unseen. */
-  validSpot(x: number, z: number, kind: number): boolean {
+  validSpot(x: number, z: number, kind: number, machines = true): boolean {
     const g = this.g;
     const b = g.city.bounds;
     if (x < b.minX + S.edgeMargin || x > b.maxX - S.edgeMargin || z < b.minZ + S.edgeMargin || z > b.maxZ - S.edgeMargin) return false;
@@ -613,6 +643,7 @@ export class Sleigh {
       if (Math.abs(o.x - x) > o.radius + r || Math.abs(o.z - z) > o.radius + r) continue;
       if (circleVsObb(x, z, r, o.obb, this.contact)) return false;
     }
+    if (!machines) return true;
     const req = SIZE_CLASSES[k.cls].requiredPower;
     for (const a of g.actors) {
       if (!a.alive || a.left || a.power < req) continue;
@@ -715,7 +746,9 @@ export class Sleigh {
       }
       const eater = idOf(slot);
       const a = eater ? this.g.byId.get(eater) : undefined;
-      if (a) this.applyEat(gift, a, at, Math.max(0, Math.min(gain, 1e6)), !fresh);
+      // A gift this page never saw fall but that my own machine ate (both messages lost): still my gain.
+      const mine = !!a && a === this.g.local && this.localSince !== null && at >= this.localSince && this.g.matchTime - at < 10;
+      if (a) this.applyEat(gift, a, at, Math.max(0, Math.min(gain, 1e6)), !fresh || mine);
       else {
         gift.eatBy = '';
         gift.eatAt = at;
@@ -733,12 +766,12 @@ export class Sleigh {
 
   // ── Bots ────────────────────────────────────────────────────────────────────
   /** AI rivals: the most tempting gift this machine could eat (landed or landing within ~1.5 s). */
-  botGift(me: Actor): { x: number; z: number; id: number } | null {
+  botGift(me: Actor, skip?: (id: number) => boolean): { x: number; z: number; id: number } | null {
     const t = this.g.matchTime;
     let best: Gift | null = null;
     let bestScore = Infinity;
     for (const gift of this.gifts.values()) {
-      if (gift.eatBy !== null || t < gift.tr + gift.fall - 1.5) continue;
+      if (gift.eatBy !== null || t < gift.tr + gift.fall - 1.5 || skip?.(gift.id)) continue;
       const k = GIFT_KINDS[gift.kind];
       if (me.power < SIZE_CLASSES[k.cls].requiredPower) continue;
       const d = Math.hypot(gift.x - me.x, gift.z - me.z);
@@ -768,6 +801,11 @@ export class Sleigh {
   // ── Every page: events and presentation ─────────────────────────────────────
   /** Every frame while playing (all pages): the pass announcement and the sleigh bells. */
   update(host: boolean): void {
+    const me = this.g.local;
+    if (me?.id !== this.localId) {
+      this.localId = me?.id ?? null;
+      this.localSince = me ? this.g.matchTime : null;
+    }
     if (host) this.host();
     const g = this.g;
     const p = this.pass;
@@ -1010,13 +1048,23 @@ export class Sleigh {
   dispose(): void {
     this.g.scene.remove(this.root);
     this.model.dispose();
-    const seen = new Set<THREE.BufferGeometry>();
+    this.root.remove(this.model.root);
+    // Geometries, materials and their canvas textures (paper, marker, glow) of this round.
+    const geos = new Set<THREE.BufferGeometry>();
+    const mats = new Set<THREE.Material>();
     this.root.traverse((o) => {
       const m = o as THREE.Mesh;
-      if (m.isMesh && m.geometry && !seen.has(m.geometry)) {
-        seen.add(m.geometry);
-        m.geometry.dispose();
-      }
+      // Sprites share three's one internal quad: never dispose that.
+      if (m.isMesh && m.geometry) geos.add(m.geometry);
+      for (const mat of m.material ? (Array.isArray(m.material) ? m.material : [m.material]) : []) mats.add(mat);
     });
+    const texs = new Set<THREE.Texture>();
+    for (const mat of mats) {
+      const map = (mat as THREE.MeshBasicMaterial).map;
+      if (map) texs.add(map);
+      mat.dispose();
+    }
+    for (const t of texs) t.dispose();
+    for (const g of geos) g.dispose();
   }
 }

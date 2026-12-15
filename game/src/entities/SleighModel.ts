@@ -334,5 +334,8 @@ export class SleighModel {
         m.geometry.dispose();
       }
     });
+    // The shared materials go with the round; the next sleigh builds fresh ones.
+    if (mats) for (const m of Object.values(mats)) m.dispose();
+    mats = null;
   }
 }
