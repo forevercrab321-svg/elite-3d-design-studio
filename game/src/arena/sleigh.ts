@@ -748,7 +748,9 @@ export class Sleigh {
       const a = eater ? this.g.byId.get(eater) : undefined;
       // A gift this page never saw fall but that my own machine ate (both messages lost): still my gain.
       const mine = !!a && a === this.g.local && this.localSince !== null && at >= this.localSince && this.g.matchTime - at < 10;
-      if (a) this.applyEat(gift, a, at, Math.max(0, Math.min(gain, 1e6)), !fresh || mine);
+      // My seat's earlier occupant (the AI I took over on drop-in) ate it before I arrived: that mass came with the seat.
+      const before = !!a && a === this.g.local && (this.localSince === null || at < this.localSince);
+      if (a) this.applyEat(gift, a, at, Math.max(0, Math.min(gain, 1e6)), before ? false : !fresh || mine);
       else {
         gift.eatBy = '';
         gift.eatAt = at;

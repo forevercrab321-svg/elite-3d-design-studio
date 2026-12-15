@@ -225,9 +225,16 @@ async function duo() {
   const B = await openPage(ctx, `net=local&room=${room}&name=Guesty`);
   const city = await pickCity(A.p);
   const pages = [A, B];
+  const hostLog = [];
   const all = async (secs, chunk = 0.25) => {
     for (let t = 0; t < secs; t += chunk) {
-      for (const pg of pages) await pg.p.evaluate((c) => window.__ARENA__.step(c), chunk);
+      const hosts = [];
+      for (const pg of pages) hosts.push(await pg.p.evaluate((c) => {
+        window.__ARENA__.step(c);
+        const G = window.__ARENA__.game();
+        return window.__ARENA__.session.isHost() ? (G ? Math.round(G.matchTime) : -1) : null;
+      }, chunk));
+      if (pages.length >= 2 && hosts.filter((h) => h !== null).length !== 1 && hostLog.length < 6) hostLog.push(hosts.map((h) => (h === null ? '-' : `H@${h}`)).join('/'));
       await new Promise((r) => setTimeout(r, 5));
     }
     return Promise.all(pages.map((pg) => pg.p.evaluate(() => window.__ARENA__.summary())));
@@ -253,8 +260,16 @@ async function duo() {
   console.log(`      host:  ${key(ha)}`);
   console.log(`      guest: ${key(gb)}`);
   ok(ha.pass && key(ha) === key(gb), '[duo] identical pass and gifts (id, kind, landing spot, release) on both pages');
-  const eatsH = Object.fromEntries(ha.gifts.filter((g) => g.eatBy).map((g) => [g.id, g.eatBy]));
-  const eatsG = Object.fromEntries(gb.gifts.filter((g) => g.eatBy).map((g) => [g.id, g.eatBy]));
+  // Compare eaters by seat: a guest that dropped in took over an AI's seat, so the host may still name 'bot-N' for an eat
+  // the guest's page credits to the seat's new occupant.
+  const seatOf = (pg) => pg.p.evaluate(() => {
+    const G = window.__ARENA__.game();
+    const out = {};
+    for (const x of G.sleigh.gifts.values()) if (x.eatBy) out[x.id] = x.eatBy.startsWith('bot-') ? `seat${x.eatBy.slice(4)}` : `seat${G.byId.get(x.eatBy)?.slot ?? '?'}`;
+    return out;
+  });
+  const eatsH = await seatOf(hostPage);
+  const eatsG = await seatOf(guestPage);
   ok(Object.keys(eatsH).every((id) => !eatsG[id] || eatsG[id] === eatsH[id]), `[duo] both pages agree on who ate each gift [${JSON.stringify(eatsH)} / ${JSON.stringify(eatsG)}]`);
   // Jump to the third (golden) pass and let it land.
   for (const pg of pages) await pg.p.evaluate(() => window.__ARENA__.autopilot(false));
@@ -267,7 +282,27 @@ async function duo() {
     for (const pg of pages) await pg.p.evaluate((t) => (window.__ARENA__.game().matchTime = Math.max(window.__ARENA__.game().matchTime, t)), at);
     await all(1, 0.25);
   }
-  await all(16, 0.25);
+  // Let the golden pass land. Watch the Golden Gift each second: a host bot may eat it, and eaten gifts are pruned 8 s later.
+  let seenGold = null;
+  let goldEaters = null;
+  const goldLog = [];
+  for (let i = 0; i < 16; i++) {
+    await all(1, 0.25);
+    const g = await hostPage.p.evaluate(() => {
+      const G = window.__ARENA__.game();
+      for (const x of G.sleigh.gifts.values()) if (x.kind === 3) return { id: x.id, eatBy: x.eatBy, t: Math.round(G.matchTime * 10) / 10, land: Math.round((x.tr + x.fall) * 10) / 10 };
+      return null;
+    });
+    goldLog.push(g ? `${g.t}:${g.id}/${g.eatBy === null ? 'live' : g.eatBy || 'faded'}/land${g.land}` : 'none');
+    if (g && !seenGold) seenGold = g;
+    if (g && g.eatBy && !goldEaters) {
+      goldEaters = await Promise.all(pages.map((pg) => pg.p.evaluate((id) => window.__ARENA__.game().sleigh.gifts.get(id)?.eatBy ?? 'gone', g.id)));
+      if (goldEaters.some((x) => x === null)) {
+        await all(1, 0.25);
+        goldEaters = await Promise.all(pages.map((pg) => pg.p.evaluate((id) => window.__ARENA__.game().sleigh.gifts.get(id)?.eatBy ?? 'gone', g.id)));
+      }
+    }
+  }
   // A third page opens now: a late joiner (spectator) must build the gifts already on the ground.
   const C = await openPage(ctx, `net=local&room=${room}&name=Latey`);
   pages.push(C);
@@ -275,7 +310,7 @@ async function duo() {
   const [h2, g2, c2] = [await sleighState(hostPage.p), await sleighState(guestPage.p), await sleighState(C.p)];
   const live = (s) => JSON.stringify(s.gifts.filter((g) => g.eatBy === null).map((g) => [g.id, g.kind, g.x, g.z]).sort((p, q) => p[0] - q[0]));
   console.log(`      live gifts host ${live(h2)}`);
-  ok(h2.gifts.some((g) => g.kind === 3), '[duo] the third pass drops a Golden Gift');
+  ok(!!seenGold || h2.gifts.some((g) => g.kind === 3), '[duo] the third pass drops a Golden Gift');
   ok(live(h2) === live(g2), '[duo] guest sees the same gifts on the ground');
   ok(c2 && live(c2) === live(h2), `[duo] a page that joins mid-round sees the gifts already on the ground [${c2 ? live(c2) : 'no game'}]`);
   // Guest eats the golden gift: park the guest's machine on it; the host decides; all pages agree and the guest's mass rises.
@@ -303,7 +338,20 @@ async function duo() {
     ok(states[0] === me && states[1] === me && (states[2] === me || states[2] === 'gone'), `[duo] the guest ate the Golden Gift, every page agrees [${states.join(', ')}]`);
     ok(after >= before + gain * 0.99 - 0.5 && gain > 0, `[duo] the guest's own page added the gain [${before.toFixed(1)} → ${after.toFixed(1)}, gain ${gain}]`);
     await guestPage.p.screenshot({ path: `${shots}/duo-guest-golden-eaten.jpg` });
-  } else ok(false, '[duo] no live Golden Gift to eat');
+  } else {
+    // A host-side bot can reach the Golden Gift during the 16 s landing wait. That is legal play, so check the
+    // consensus part instead: every page must name the same eater (the guest-gain part needs a later run).
+    if (!goldEaters && seenGold) {
+      const st = await Promise.all([hostPage, guestPage].map((pg) => pg.p.evaluate((id) => window.__ARENA__.game().sleigh.gifts.get(id)?.eatBy ?? 'gone', seenGold.id)));
+      if (st[0] && st[0] !== 'gone') goldEaters = st;
+    }
+    if (goldEaters) {
+      const states = goldEaters.slice(0, 2); // the late joiner was not open yet
+      console.log('      a bot reached the Golden Gift before the guest; checking that host and guest agree on the eater instead');
+      ok(states.every((x) => x === states[0] && x && x !== 'gone'), `[duo] host and guest agree who ate the Golden Gift [${states.join(', ')}]`);
+    } else ok(false, `[duo] no Golden Gift on the ground after the third pass [${goldLog.join(' ')}]`);
+  }
+  ok(hostLog.length === 0, `[duo] exactly one page acts as host at every step${hostLog.length ? ` [${hostLog.join(' ')}]` : ''}`);
   for (const pg of pages) ok(pg.errors.length === 0, `[duo] no page errors${pg.errors.length ? `: ${pg.errors.slice(0, 3).join(' | ')}` : ''}`);
   await ctx.close();
 }
