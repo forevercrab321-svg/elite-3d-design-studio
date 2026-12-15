@@ -4,6 +4,8 @@ import { AudioEngine } from '../audio/AudioEngine';
 import { roundSecondsFor } from '../config/arena';
 import { HALLOWEEN, isHalloween } from '../config/halloween';
 import { createHalloweenFx } from '../world/halloweenFx';
+import { createChristmasFx } from '../world/christmasFx';
+import { isChristmas } from '../config/christmas';
 import { bakeSkyEnvironment, forgetSkyBakes } from '../art/environment';
 import { RenderPipeline } from '../art/postfx';
 import { installContextRecovery, installRenderGuards, type AppContext } from '../app';
@@ -82,8 +84,8 @@ export async function runArena(ctx: AppContext): Promise<void> {
   // A WebGL context loss empties the HDRI's PMREM (prefiltered on the GPU): sky bakes from then on.
   let hdriLost = false;
   const envFor = (scene: THREE.Scene, city: CityDef) => {
-    // The daylight HDRI would light a night map like noon: Halloween Town bakes its own moonlit sky.
-    const hdri = isHalloween(city.id) || hdriLost ? null : ctx.hdri;
+    // The daylight HDRI would light a night map like noon: Halloween Town and Christmas Village bake their own skies.
+    const hdri = isHalloween(city.id) || isChristmas(city.id) || hdriLost ? null : ctx.hdri;
     scene.environment = hdri?.texture ?? bakeSkyEnvironment(renderer, city.palette);
     scene.environmentRotation.y = hdri?.rotationFor(city.palette.sunDirection) ?? 0;
     scene.environmentIntensity = city.palette.envIntensity;
@@ -111,6 +113,7 @@ export async function runArena(ctx: AppContext): Promise<void> {
     preview.hud.dispose();
     envFor(preview.scene, city);
     if (isHalloween(city.id)) preview.attachAtmosphere(createHalloweenFx({ bounds: city.bounds, quality, seed: 7 }));
+    else if (isChristmas(city.id)) preview.attachAtmosphere(createChristmasFx({ bounds: city.bounds, quality, seed: 7 }));
     usePipeline(preview);
   };
 
@@ -324,6 +327,7 @@ export async function runArena(ctx: AppContext): Promise<void> {
         track('match_start', { city: city.id, humans: state.roster.filter((r) => r.kind === 'player').length, bots: state.roster.filter((r) => r.kind === 'bot').length, player: localId !== null });
         envFor(g.scene, city);
         if (isHalloween(city.id)) g.attachAtmosphere(createHalloweenFx({ bounds: city.bounds, quality, seed: state.seed }));
+        else if (isChristmas(city.id)) g.attachAtmosphere(createChristmasFx({ bounds: city.bounds, quality, seed: state.seed }));
         usePipeline(g);
         ui.resetRound();
         ui.hideResults();
