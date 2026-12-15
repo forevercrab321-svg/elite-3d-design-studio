@@ -150,12 +150,15 @@ export function createChristmasFx(opts: ChristmasFxOptions): HalloweenFx {
       drift.z += cos(uTime * (0.5 + s * 0.7) + s * 23.0) * 0.3;
       // World-anchored flake, wrapped into a cube of side uSpan around the camera.
       vec3 p = aFlake.xyz * 60.0 + drift;
-      vec3 rel = mod(p - uCam + 0.5 * uSpan, uSpan) - 0.5 * uSpan;
-      vec3 w = uCam + rel;
-      w.y = max(w.y, 0.05);
+      // Vertically the cube is centred no lower than half a span up, so it never reaches below
+      // the ground: every flake is in the air (none piling up and sliding over the snow).
+      vec3 c = vec3(uCam.x, max(uCam.y, 0.5 * uSpan), uCam.z);
+      vec3 w = c + mod(p - c + 0.5 * uSpan, uSpan) - 0.5 * uSpan;
+      vec3 rel = w - uCam;
       float d = length(rel);
       // Never at the lens (no white blobs), thin out toward the cube edge.
       vA = smoothstep(1.2, 4.0 + uSpan * 0.04, d) * (1.0 - smoothstep(0.3, 0.5, d / uSpan));
+      vA *= smoothstep(0.0, 0.25, w.y); // melt into the snow, never a hard pop at the wrap
       float size = (0.035 + 0.03 * s) * (1.0 + uSpan / 120.0);
       size = max(size, d * 0.0024); // at least ~1.5 px far away
       vec3 wp = w + (camRight() * position.x + camUp() * position.y) * size;
