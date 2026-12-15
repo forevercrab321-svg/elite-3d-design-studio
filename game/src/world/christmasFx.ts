@@ -221,6 +221,10 @@ export function createChristmasFx(opts: ChristmasFxOptions): HalloweenFx {
   const bulbGeo = instanced(quad, 0);
   const bulbData = new Float32Array(MAX_BULBS * 4); // x, y, z, colour index + phase
   const bulbAttr = new THREE.InstancedBufferAttribute(bulbData, 4);
+  // Which two lamps each bulb's string hangs from: a string goes dark when either lamp is eaten.
+  const bulbFrom = new Uint16Array(MAX_BULBS);
+  const bulbTo = new Uint16Array(MAX_BULBS);
+  const bulbHome = new Float32Array(MAX_BULBS); // the bulb's own height, restored on a refill
   bulbGeo.setAttribute('aBulb', bulbAttr);
   geometries.push(bulbGeo);
   const bulbMat = additive(
@@ -303,6 +307,30 @@ export function createChristmasFx(opts: ChristmasFxOptions): HalloweenFx {
   haze.visible = false;
   root.add(haze);
 
+  // Lamp state: an eaten lamp takes its pool and every bulb on its strings with it (moved far
+  // below the ground, beyond the camera's far plane); a refilled lamp lights them again.
+  const poolHome = new Float32Array(MAX_LAMPS);
+  const lampLit = new Uint8Array(MAX_LAMPS).fill(1);
+  let lampCount = 0;
+  let bulbCount = 0;
+  let isLit: ((i: number) => boolean) | null = null;
+  const HIDDEN_Y = -1e4;
+  const syncLamps = (): void => {
+    if (!isLit) return;
+    let changed = false;
+    for (let i = 0; i < lampCount; i++) {
+      const lit = isLit(i) ? 1 : 0;
+      if (lit === lampLit[i]) continue;
+      lampLit[i] = lit;
+      poolData[i * 4 + 1] = lit ? poolHome[i] : HIDDEN_Y;
+      changed = true;
+    }
+    if (!changed) return;
+    poolAttr.needsUpdate = true;
+    for (let k = 0; k < bulbCount; k++) bulbData[k * 4 + 1] = lampLit[bulbFrom[k]] && lampLit[bulbTo[k]] ? bulbHome[k] : HIDDEN_Y;
+    bulbAttr.needsUpdate = true;
+  };
+
   const camPos = new THREE.Vector3();
   const fx: HalloweenFx = {
     root,
@@ -315,6 +343,11 @@ export function createChristmasFx(opts: ChristmasFxOptions): HalloweenFx {
       uSpan.value = THREE.MathUtils.clamp(26 + camPos.y * 1.6, 30, 150);
       // Canopies / roofs between a high camera and its machine dissolve (off for small machines).
       NEAR_FADE.value = camPos.y > 7 ? Math.min(18, camPos.y * 0.6) : 0;
+      syncLamps();
+    },
+    watchLanterns(lit): void {
+      isLit = lit;
+      syncLamps();
     },
     onScoresLocked(): void {},
     onHuntStart(): void {},
@@ -322,6 +355,9 @@ export function createChristmasFx(opts: ChristmasFxOptions): HalloweenFx {
     setLanterns(points): void {
       const lamps = points.slice(0, MAX_LAMPS);
       lamps.forEach((p, i) => poolData.set([p.x, p.y, p.z, i * 1.37], i * 4));
+      lampCount = lamps.length;
+      poolHome.set(lamps.map((p) => p.y));
+      lampLit.fill(1);
       poolAttr.needsUpdate = true;
       poolGeo.instanceCount = lamps.length;
       pools.visible = lamps.length > 0;
@@ -346,11 +382,15 @@ export function createChristmasFx(opts: ChristmasFxOptions): HalloweenFx {
             const y = LAMP_Y + 0.2 - sag * 4 * t * (1 - t);
             const colour = (k + i) % 5;
             bulbData.set([a.x + (c.x - a.x) * t, a.y + y, a.z + (c.z - a.z) * t, colour + ((k * 0.618) % 1) * 0.99], n * 4);
+            bulbFrom[n] = i;
+            bulbTo[n] = j;
+            bulbHome[n] = a.y + y;
           }
         }
       });
       bulbAttr.needsUpdate = true;
       bulbGeo.instanceCount = n;
+      bulbCount = n;
       bulbs.visible = n > 0;
     },
     setGraveyard(): void {},

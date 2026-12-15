@@ -53,6 +53,11 @@ export interface HalloweenFx {
   onCaught(x: number, z: number): void;
   /** Jack-o'-lantern pools. `y` = ground height under the lantern (pools sit 2 cm above it). */
   setLanterns(points: { x: number; y: number; z: number }[]): void;
+  /**
+   * Optional: whether lantern `i` (index into the last setLanterns list) still stands. A layer
+   * that hangs light off its lanterns polls it each frame and drops what an eaten lantern lit.
+   */
+  watchLanterns?(lit: (i: number) => boolean): void;
   /** Optional: the graveyard, so a cluster of wisps haunts it. */
   setGraveyard(rect: { minX: number; maxX: number; minZ: number; maxZ: number } | null): void;
   /**

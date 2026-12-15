@@ -1429,6 +1429,22 @@ export class ArenaGame {
     const h = this.city.fxHints;
     const lanterns = h?.lanterns.length ? h.lanterns : this.world.objects.filter((o) => /LANTERN/.test(o.typeId)).map((o) => ({ x: o.x, y: o.baseY, z: o.z }));
     if (lanterns.length) fx.setLanterns(lanterns.slice(0, 64));
+    if (lanterns.length && fx.watchLanterns) {
+      // Each lantern point → the prop standing on it, so light hung off a lamp goes out when it is eaten.
+      const lampObjs = lanterns.slice(0, 64).map((p) => {
+        let best: (typeof this.world.objects)[number] | null = null;
+        let bd = 2.5;
+        for (const o of this.world.objects) {
+          const d = Math.hypot(o.x - p.x, o.z - p.z);
+          if (d < bd && /LAMP|LANTERN/.test(o.typeId)) [best, bd] = [o, d];
+        }
+        return best;
+      });
+      fx.watchLanterns((i) => {
+        const o = lampObjs[i];
+        return !o || (o.state === 'idle' && !o.falling);
+      });
+    }
     const roosts = h?.roosts.length ? h.roosts : this.world.objects.filter((o) => o.def.objectClass >= 7).map((o) => ({ x: o.x, z: o.z, h: o.def.size[1] }));
     if (roosts.length) fx.setRoosts(roosts.slice(0, 16));
     if (h?.graveyard) fx.setGraveyard(h.graveyard);
