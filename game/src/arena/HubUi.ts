@@ -5,6 +5,7 @@ import type { CityDef } from '../world/city';
 import { newRoomCode, normalizeCode, type HubLike, type HubRoom } from '../net/Hub';
 import { arenaConfig as A, roundSecondsFor } from '../config/arena';
 import { HALLOWEEN as HW, isHalloween } from '../config/halloween';
+import { isChristmas } from '../config/christmas';
 import { VEHICLES, VEHICLE_ORDER, type VehicleLook } from '../config/vehicles';
 import { skinById } from '../config/cosmetics';
 import { loadSettings, saveSettings } from '../settings';
@@ -260,9 +261,10 @@ function etaText(ms: number): string {
 function citySub(c: CityDef): string {
   const landmark = L(c.climaxNameZh, c.climaxName.replace(/^the /, '').replace(/^./, (m) => m.toUpperCase()));
   if (isHalloween(c.id)) return L(`限时活动 · ${HW.maxPlayers} 人 · ${roundSecondsFor(c.id) / 60} 分钟`, `Event · ${HW.maxPlayers} players · ${roundSecondsFor(c.id) / 60} min`);
+  if (isChristmas(c.id)) return L(`限时活动 · ${landmark}`, `Event · ${landmark}`);
   return c.level ? L(`第 ${c.level} 关 · ${landmark}`, `Level ${c.level} · ${landmark}`) : L(`加分关 · ${landmark}`, `Bonus map · ${landmark}`);
 }
-const cityBadge = (c: CityDef): string => (isHalloween(c.id) ? '🎃' : c.level ? String(c.level) : '★');
+const cityBadge = (c: CityDef): string => (isHalloween(c.id) ? '🎃' : isChristmas(c.id) ? '🎄' : c.level ? String(c.level) : '★');
 const unlocked = (c: CityDef): boolean => c.level <= progress().unlocked;
 
 type SheetId = 'friends' | 'cities' | 'settings';
