@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Obb } from '../core/collision';
+import { firWhorl, whorlSnow } from './firGeometry';
 import { createSeededRandom } from '../core/rng';
 import { sceneOwned } from '../art/sceneGpu';
 import { CURB_HEIGHT } from './scrapCity';
@@ -14,6 +15,8 @@ export interface DressingSpec {
   seed?: number;
   /** Bare, twisted dead trees (Halloween): no canopy, dark bark, some carry a hanging lantern. */
   dead?: boolean;
+  /** Snow-laden firs (Christmas Village): trunk, five drooping tiers, snow on every tier. */
+  pine?: boolean;
 }
 
 /**
@@ -261,7 +264,41 @@ export function buildDressing(spec: DressingSpec): Dressing {
       }
     }
   };
+  /** Snowy fir: a short trunk and four drooping, saw-edged whorls with patchy snow (vertex colour). */
+  const pineParts: THREE.BufferGeometry[] = [];
+  const pineTree = (tx: number, tz: number, base: number) => {
+    const h = 6 + rand() * 5;
+    const R = h * (0.27 + rand() * 0.05);
+    const seed = rand() * 10;
+    const green = new THREE.Color(0x26422e).offsetHSL((rand() - 0.5) * 0.03, (rand() - 0.5) * 0.1, (rand() - 0.5) * 0.04).getHex();
+    trunkParts.push(new THREE.CylinderGeometry(0.16, 0.26, h * 0.25, 6).translate(tx, base + h * 0.125, tz));
+    const whorls = 4;
+    for (let k = 0; k < whorls; k++) {
+      const t0 = k / whorls;
+      const y = base + h * (0.14 + t0 * 0.7);
+      const wh = h * 0.34;
+      const rb = R * (1 - t0 * 0.82);
+      const rt = R * Math.max(0.05, 1 - (t0 + 0.25) * 0.86) * 0.5;
+      const tips = Math.round(8 + rb * 1.6);
+      pineParts.push(paintPine(firWhorl(rb, rt, wh, 0, 12, tips, wh * 0.12, seed + k).translate(tx, y, tz), green));
+      pineParts.push(paintPine(whorlSnow(rb, rt, wh, 0, 12, tips, wh * 0.12, seed + k).translate(tx, y, tz), 0xe6edf6));
+    }
+  };
+  const paintPine = (g: THREE.BufferGeometry, hex: number) => {
+    const c = new THREE.Color(hex);
+    const n = g.getAttribute('position').count;
+    const col = new Float32Array(n * 3);
+    for (let k = 0; k < n; k++) col.set([c.r, c.g, c.b], k * 3);
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    if (!g.getAttribute('uv')) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
+    return g;
+  };
   for (const [tx, tz, base] of trees) {
+    if (spec.pine) {
+      colliders.push({ cx: tx, cz: tz, hx: 0.3, hz: 0.3, yaw: 0 });
+      pineTree(tx, tz, base);
+      continue;
+    }
     if (spec.dead) {
       colliders.push({ cx: tx, cz: tz, hx: 0.24, hz: 0.24, yaw: 0 });
       deadTree(tx, tz, base);
@@ -321,6 +358,7 @@ export function buildDressing(spec: DressingSpec): Dressing {
   const woodParts = [
     ...trunkParts.map((g) => paint(g, spec.dead ? 0x3a3130 : 0x4a3c30)),
     ...pitParts.map((g) => paint(g, 0x3b2f25)),
+    ...pineParts,
     ...(spec.scrapAlley ? [paint(new THREE.CylinderGeometry(0.035, 0.035, 3.1, 8).translate(4.3, CURB_HEIGHT + 1.55, -2.34), 0x6a6f74)] : []), // sign pole
   ];
   const bark = new THREE.MeshStandardMaterial({ name: 'MAT_TreeBarkSoil', vertexColors: true, roughness: 0.92 });
@@ -398,12 +436,14 @@ export function buildDressing(spec: DressingSpec): Dressing {
       if (rand() < 0.5) tuft(x, 0, -40.2 + rand() * 0.5, 0.7 + rand() * 1.0);
     }
   }
-  for (const [tx, tz, ty] of trees) for (let k = 0; k < 5; k++) tuft(tx + (rand() - 0.5) * 1.0, ty + 0.03, tz + (rand() - 0.5) * 1.0, 0.5 + rand() * 0.6);
+  if (!spec.pine) for (const [tx, tz, ty] of trees) for (let k = 0; k < 5; k++) tuft(tx + (rand() - 0.5) * 1.0, ty + 0.03, tz + (rand() - 0.5) * 1.0, 0.5 + rand() * 0.6);
   const grass = new THREE.MeshStandardMaterial({ name: 'MAT_Weeds', map: atlas, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.9, envMapIntensity: 0.5 });
-  const grassMesh = new THREE.Mesh(mergeGeometries(grassParts)!, grass);
-  grassMesh.name = 'DRESS_Weeds';
-  grassMesh.receiveShadow = true;
-  meshes.push(grassMesh);
+  if (grassParts.length) {
+    const grassMesh = new THREE.Mesh(mergeGeometries(grassParts)!, grass);
+    grassMesh.name = 'DRESS_Weeds';
+    grassMesh.receiveShadow = true;
+    meshes.push(grassMesh);
+  }
 
   // Decals: posters and graffiti on alley walls, signage, stains on walls and ground.
   const decalParts: THREE.BufferGeometry[] = [];

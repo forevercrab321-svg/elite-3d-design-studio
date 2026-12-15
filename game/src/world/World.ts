@@ -12,7 +12,7 @@ import type { CityDef } from './city';
 import type { Cluster } from './scrapCity';
 import type { Quality } from '../art/postfx';
 
-const SHADOW_ROLES: ReadonlySet<Role> = new Set<Role>(['paint', 'carPaint', 'plastic', 'glossyPlastic', 'cardboard', 'corrugated', 'roofMetal', 'concreteProp', 'wood', 'timber', 'tread', 'rubber', 'steel', 'propBrick', 'stone', 'copper']);
+const SHADOW_ROLES: ReadonlySet<Role> = new Set<Role>(['paint', 'carPaint', 'plastic', 'glossyPlastic', 'cardboard', 'corrugated', 'roofMetal', 'concreteProp', 'wood', 'timber', 'tread', 'rubber', 'steel', 'propBrick', 'stone', 'copper', 'snow', 'fir', 'gingerbread', 'festiveRed']);
 
 export type ObjectState = 'idle' | 'pulled' | 'absorbed';
 

@@ -6,6 +6,7 @@ import { HEAVY_BUILDERS } from './heavyProps';
 import { CITY_BUILDERS } from './cityProps';
 import { LANDMARK_BUILDERS } from './landmarkProps';
 import { HALLOWEEN_BUILDERS } from './halloweenProps';
+import { CHRISTMAS_BUILDERS } from './christmasProps';
 import { createSeededRandom } from '../core/rng';
 
 export type { PropParts } from './propKit';
@@ -394,6 +395,7 @@ const BUILDERS: Record<Shape, PropFactory> = {
   ...CITY_BUILDERS,
   ...LANDMARK_BUILDERS,
   ...HALLOWEEN_BUILDERS,
+  ...CHRISTMAS_BUILDERS,
   taxi,
   scrap,
   box: (t) => (t.size[0] < 0.25 ? brick(t) : cardboardBox(t)),
