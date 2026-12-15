@@ -32,7 +32,11 @@ export type FeelEvent =
   | { kind: 'hunterRise' }
   | { kind: 'caught'; me: boolean }
   | { kind: 'scoresLocked' }
-  | { kind: 'hunterNear'; level: number };
+  | { kind: 'hunterNear'; level: number }
+  // Christmas map: Santa's sleigh bells (level 0..1 by distance), a gift landing near, a gift eaten by me.
+  | { kind: 'sleighBells'; level: number }
+  | { kind: 'giftLand'; golden: boolean }
+  | { kind: 'gift'; golden: boolean };
 
 /** Small-pickup streak: each chained tick climbs a major-pentatonic step (semitones), then resets. */
 const STREAK_STEPS = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
@@ -389,7 +393,42 @@ export class AudioEngine {
       case 'hunterNear':
         this.hunterNear(e.level);
         break;
+      case 'sleighBells':
+        this.sleighBells(e.level);
+        break;
+      case 'giftLand':
+        this.thump(e.golden ? 90 : 140, e.golden ? 0.35 : 0.18);
+        if (e.golden) this.chime([12, 19, 24], 0.35);
+        break;
+      case 'gift':
+        this.popSound();
+        this.chime(e.golden ? [0, 4, 7, 12, 16, 19, 24] : [7, 12, 16], e.golden ? 0.55 : 0.28);
+        if (e.golden) this.sleighBells(0.6);
+        break;
     }
+  }
+
+  // ── Christmas map cues ──────────────────────────────────────────────────────
+  /**
+   * Sleigh bells (~2.4 s): bursts of small brass bells shaken at ~11 Hz with a gentle swell and a
+   * slight Doppler-ish pitch drift, plus three soft bell tones on top (an original figure, not a carol).
+   */
+  private sleighBells(level: number): void {
+    if (level <= 0.02) return;
+    const out = this.bus(Math.min(1, level) * 0.9, 9000);
+    const dur = 2.4;
+    for (let k = 0; k * 0.09 < dur; k++) {
+      const at = k * 0.09 + Math.random() * 0.02;
+      const env = Math.sin((Math.PI * (k * 0.09)) / dur) ** 0.7;
+      const drift = 1 + 0.04 * (0.5 - k / (dur / 0.09));
+      for (const r of [1, 1.47, 2.09]) this.partial(out, 'sine', [[0, 2650 * r * drift * (0.98 + Math.random() * 0.04)]], at, 0.035 * env, 0.002, 0.07 + Math.random() * 0.04);
+      const n = this.noiseTo(out, 'highpass', 6000, 0.7, at, 0.05);
+      this.env(n.gain, n.t, 0.025 * env, 0.001, 0.04);
+    }
+    ([[0.25, 1568], [0.55, 1760], [0.85, 2349]] as const).forEach(([at, hz]) => {
+      this.partial(out, 'sine', [[0, hz]], at, 0.06, 0.004, 0.9);
+      this.partial(out, 'sine', [[0, hz * 2.76]], at, 0.015, 0.002, 0.35);
+    });
   }
 
   // ── Halloween hunt cues ─────────────────────────────────────────────────────

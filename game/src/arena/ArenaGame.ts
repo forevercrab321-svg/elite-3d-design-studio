@@ -32,6 +32,8 @@ import { MassLedger } from './massLedger';
 import { Hunt } from './hunt';
 import type { HalloweenFx } from '../world/halloweenFx';
 import { isHalloween } from '../config/halloween';
+import { FESTIVE_HAT, festiveMap } from '../config/christmas';
+import { Sleigh } from './sleigh';
 
 /**
  * ARENA — up to four machines in one city. The world is identical on every client (same
@@ -193,6 +195,8 @@ export class ArenaGame {
   readonly ledger = new MassLedger();
   /** Halloween map: the second-half hunt (null on every other map). */
   hunt: Hunt | null = null;
+  /** Christmas map: Santa's sleigh and its gift airdrop (null on every other map). */
+  sleigh: Sleigh | null = null;
   /** Halloween map: moon, bats, wisps, mist, summoning circle and the hunt's event effects. */
   atmosphere: HalloweenFx | null = null;
   onEvent: ((e: GameEvent | FeelEvent) => void) | null = null;
@@ -278,6 +282,7 @@ export class ArenaGame {
       this.hunt = new Hunt(this);
       this.hunt.initEgg();
     }
+    if (festiveMap(city.id)) this.sleigh = new Sleigh(this);
     this.world.applyEligibility(this.local?.power ?? diameterForMass(growthConfig.startMass));
     const me = this.local ?? this.actors[0];
     if (me) this.rig.snap(me.x, me.z, me.heading, me.diameter);
@@ -339,7 +344,8 @@ export class ArenaGame {
       ringMat,
       eyes: new GooglyEyes(model.root),
       horn: hornById(r.horn).id,
-      hat: hatById(r.hat).id === 'none' ? null : new Hat(model.root, hatById(r.hat).id),
+      // Christmas map: every machine wears the Santa hat (shop hats come back on the other maps).
+      hat: festiveMap(this.city.id) ? new Hat(model.root, FESTIVE_HAT) : hatById(r.hat).id === 'none' ? null : new Hat(model.root, hatById(r.hat).id),
       kit: skinById(r.skin).kit ? new BodyKit(model.root, skinById(r.skin).kit!) : null,
       jolt: 0,
       say: '',
@@ -514,6 +520,7 @@ export class ArenaGame {
       if (this.time > a.comboUntil) a.combo = 0;
     }
     this.bumpActors();
+    if (playing) this.sleigh?.update(this.isHost());
     this.updatePulls(dt);
     const landed = this.world.updateFalling(dt);
     const seen = landed.length ? this.cameraTarget() : null;
@@ -560,6 +567,7 @@ export class ArenaGame {
       }
     }
     this.hunt?.present(vdt);
+    this.sleigh?.present(vdt);
     this.atmosphere?.update(vdt, this.time, this.camera);
     const focus = this.cameraTarget();
     if (focus) {
@@ -1434,6 +1442,7 @@ export class ArenaGame {
       this.atmosphere.dispose();
     }
     this.hunt?.dispose();
+    this.sleigh?.dispose();
     this.hud.dispose();
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh;

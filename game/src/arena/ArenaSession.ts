@@ -65,6 +65,10 @@ export interface MatchState {
   hc?: number[][];
   /** Halloween map: Egg Valley woken by [slot, match time]. */
   eg?: number[];
+  /** Christmas map: Santa's current pass [n, t0, ax, az, bx, bz] (arena/sleigh.ts). */
+  xp?: number[];
+  /** Christmas map: gifts [id, kind, x, z, tRelease, eater slot (−1 none, −2 faded), tEaten, gain]. */
+  xg?: number[][];
 }
 
 export interface LobbyPlayer {
@@ -408,7 +412,7 @@ export class ArenaSession {
   /** Host: back to the lobby (from results, or to abort). */
   toLobby(): void {
     if (!this.isHost()) return;
-    this.match = { ...this.match, ep: this.match.ep + 1, ph: 'lobby', roster: [], t: 0, standings: undefined, city: this.city, bots: this.bots, wu: undefined, wj: undefined, wi: undefined, ev: undefined, mc: undefined, hk: undefined, hs: undefined, hc: undefined, eg: undefined };
+    this.match = { ...this.match, ep: this.match.ep + 1, ph: 'lobby', roster: [], t: 0, standings: undefined, city: this.city, bots: this.bots, wu: undefined, wj: undefined, wi: undefined, ev: undefined, mc: undefined, hk: undefined, hs: undefined, hc: undefined, eg: undefined, xp: undefined, xg: undefined };
     this.net.emit('match', this.match);
   }
 
@@ -536,6 +540,12 @@ export class ArenaSession {
         this.admitLateJoiners(g);
       }
     }
+    // Christmas map: a new pass, a gift released or eaten goes out at once (the beacon repeats it).
+    if (m.ph === 'playing' && g?.sleigh?.dirty) {
+      this.writeSleigh(g.sleigh, m);
+      m.t = g.matchTime;
+      this.net.emit('match', m);
+    }
     if (m.ph === 'countdown' && g) {
       if (g.countdown <= 0) this.setPhase('playing');
     } else if (m.ph === 'playing' && g && g.hunt) {
@@ -575,6 +585,7 @@ export class ArenaSession {
       this.recentEaten = this.recentEaten.filter((e) => e.at > now - A.eatenReplaySeconds);
       m.ev = playing && this.recentEaten.length ? this.recentEaten.map((e) => e.row) : undefined;
       m.mc = playing ? g.ledger.toWire((id) => this.slotOf(id)) : undefined;
+      if (playing && g.sleigh) this.writeSleigh(g.sleigh, m);
       this.net.emit('match', m);
     }
   }
@@ -631,6 +642,14 @@ export class ArenaSession {
       this.setPhase('results');
       this.resultsTimer = 0;
     }
+  }
+
+  /** Host: the airdrop's pass and gifts into the match message (in place). */
+  private writeSleigh(sl: NonNullable<ArenaGame['sleigh']>, m: MatchState): void {
+    sl.dirty = false;
+    const w = sl.wire((id) => this.slotOf(id));
+    m.xp = w.xp;
+    m.xg = w.xg.length ? w.xg : undefined;
   }
 
   private setPhase(ph: MatchPhase): void {
@@ -704,6 +723,7 @@ export class ArenaSession {
       if (m.ph === 'playing' && !this.isHost() && Math.abs(g.matchTime - m.t) > 0.35) g.matchTime = m.t;
       if (m.ph === 'playing' && from !== me && typeof m.abs === 'string' && m.abs.length < 8000) g.syncAbsorbed(m.abs);
       if (g.hunt && m.ph !== 'countdown' && from !== me) this.applyHunt(g.hunt, m);
+      if (g.sleigh && m.ph === 'playing' && from !== me) g.sleigh.applyWire(m.xp, m.xg ?? [], (slot) => this.idOf(slot));
       if (m.ph === 'playing' && from !== me) {
         g.ledger.fromWire(m.mc, (slot) => this.idOf(slot));
         if (Array.isArray(m.ev)) for (const row of m.ev.slice(0, 32)) if (Array.isArray(row)) this.applyEatenRow(row);

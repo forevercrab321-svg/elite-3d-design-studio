@@ -15,6 +15,8 @@ import type { Actor, ArenaGame } from './ArenaGame';
 export class ArenaBot {
   private target: WorldObject | null = null;
   private prey: Actor | null = null;
+  /** Christmas map: a gift from Santa's sleigh worth racing for (arena/sleigh.ts). */
+  private gift: { x: number; z: number; id: number } | null = null;
   private threat: Actor | null = null;
   private thinkAt = 0;
   private checkAt = 0;
@@ -51,6 +53,10 @@ export class ArenaBot {
       dx = this.prey.x - me.x;
       dz = this.prey.z - me.z;
       dash = Math.hypot(dx, dz) < 6 + me.diameter * 2 && t > this.nextDash;
+    } else if (this.gift && game.sleigh?.open(this.gift.id)) {
+      dx = this.gift.x - me.x;
+      dz = this.gift.z - me.z;
+      dash = Math.hypot(dx, dz) > 5 + me.diameter * 2 && t > this.nextDash;
     } else if (this.target) {
       dx = this.target.x - me.x;
       dz = this.target.z - me.z;
@@ -132,6 +138,7 @@ export class ArenaBot {
       this.lastDist = Infinity;
       this.checkAt = game.time + 0.8;
     }
+    this.gift = game.sleigh?.botGift(me) ?? null;
   }
 
   /**

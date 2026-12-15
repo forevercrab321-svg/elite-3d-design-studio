@@ -131,6 +131,7 @@ const CSS = `
 #arena .lm { display: inline-block; padding: 3px 12px; border-radius: 999px; font-size: var(--ge-fs-sm); font-weight: 800; color: var(--ge-ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
 #arena .lm.open { background: var(--ge-accent); color: var(--ge-accent-ink); border-color: transparent; animation: ge-open .6s ease-out 3; }
 #arena .lm.hunt { background: rgba(90,0,20,.66); border-color: rgba(255,45,85,.5); }
+#arena .lm.gift { background: rgba(70,46,0,.66); border-color: rgba(255,210,90,.65); color: #ffe08a; box-shadow: 0 0 14px rgba(255,200,60,.3); }
 #arena .ticker { position: absolute; left: 50%; top: calc(64px + var(--ge-st)); transform: translateX(-50%); max-width: 46vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; font-size: 15px; line-height: 1.3; font-weight: 900; letter-spacing: .02em; text-shadow: 0 1px 2px rgba(0,0,0,.9), 0 2px 10px rgba(0,0,0,.6); opacity: 0; }
 #arena .ticker.kill { color: #ffc2b8; } #arena .ticker.bonus, #arena .ticker.combo { color: #ffd35a; } #arena .ticker.bad { color: #ffb3c6; } #arena .ticker.up { color: #a8f0b2; }
 #arena .board { position: absolute; right: calc(16px + var(--ge-sr)); top: calc(12px + var(--ge-st)); width: 214px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
@@ -745,7 +746,20 @@ export class ArenaUi {
     let text = '';
     let cls = '';
     const stage = g.hunt?.stage();
-    if (g.hunt && g.phase === 'playing') {
+    const gold = g.phase === 'playing' ? g.sleigh?.golden() : null;
+    if (gold && g.matchTime >= gold.tr && !(A.landmarkOpenSeconds - g.matchTime <= 0 && A.landmarkOpenSeconds - g.matchTime > -8)) {
+      // Christmas map: point at the Golden Gift (screen-relative arrow, distance from my machine).
+      const f = g.cameraTarget();
+      const yaw = g.rig.yaw;
+      const dx = gold.x - (f?.x ?? 0);
+      const dz = gold.z - (f?.z ?? 0);
+      const ahead = -Math.sin(yaw) * dx - Math.cos(yaw) * dz;
+      const right = Math.cos(yaw) * dx - Math.sin(yaw) * dz;
+      const arrow = '↑↗→↘↓↙←↖'[(Math.round(Math.atan2(right, ahead) / (Math.PI / 4)) + 8) % 8];
+      const d = Math.round(Math.hypot(dx, dz));
+      text = d < 3 ? L('🎁 金色礼物就在这里！', '🎁 Golden Gift right here!') : L(`🎁 金色礼物 ${arrow} ${d} m`, `🎁 Golden Gift ${arrow} ${d} m`);
+      cls = 'gift';
+    } else if (g.hunt && g.phase === 'playing') {
       text = stage === 'grow' ? L('🎃 距下半场', '🎃 Hunt starts in') : stage === 'chase' ? L('👻 活下去！', '👻 Survive!') : L('👻 它们来了……', '👻 They are coming…');
       cls = stage === 'grow' ? '' : 'hunt';
     } else {
