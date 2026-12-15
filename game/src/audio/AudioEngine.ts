@@ -1227,6 +1227,26 @@ export class AudioEngine {
       src.start(t, Math.random() * 0.5);
       src.stop(t + dur + 0.02);
     };
+    if (th.jingle?.includes(i)) {
+      // Sleigh bells: three bright band-passed noise ticks a few ms apart (a shake), louder on the beat.
+      const accent = i % 4 === 0 ? 1 : 0.6;
+      for (let k = 0; k < 3; k++) {
+        const src = ctx.createBufferSource();
+        src.buffer = this.noise;
+        const f = ctx.createBiquadFilter();
+        f.type = 'bandpass';
+        f.frequency.value = 7200 + k * 900;
+        f.Q.value = 6;
+        const g = ctx.createGain();
+        const tk = t + k * 0.017;
+        src.connect(f).connect(g).connect(out);
+        g.gain.setValueAtTime(0.0001, tk);
+        g.gain.exponentialRampToValueAtTime(0.16 * accent * (1 - k * 0.25), tk + 0.004);
+        g.gain.exponentialRampToValueAtTime(0.0001, tk + 0.07);
+        src.start(tk, Math.random() * 0.5);
+        src.stop(tk + 0.09);
+      }
+    }
     const tier = Math.max(this.tier, th.minTier ?? 1);
     const lead = th.lead.pattern[i];
     if (lead !== null && lead !== undefined) voice(note(lead), th.lead.wave, th.lead.level, th.lead.decay, th.lead);
