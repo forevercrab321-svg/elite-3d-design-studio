@@ -225,7 +225,11 @@ export class Hat {
     this.group.scale.setScalar(1.5);
   }
 
-  /** Highest surface under (0, z) in root space, or null. */
+  /**
+   * Seat height under the hat band in root space, or null: rays straight down through the centre
+   * and six points on the band, median of the hits. A thin part (a shark fin, an antenna) under
+   * one ray no longer lifts the whole hat onto its tip.
+   */
   private seatHeight(z: number, from: number): number | null {
     const root = this.root;
     root.updateMatrixWorld(true);
@@ -236,14 +240,22 @@ export class Hat {
       for (const c of o.children) walk(c);
     };
     for (const c of root.children) walk(c);
-    const origin = root.localToWorld(new THREE.Vector3(0, from, z));
-    const below = root.localToWorld(new THREE.Vector3(0, from - 1, z));
-    const dir = below.sub(origin);
-    const far = dir.length() * (from + 1);
-    ray.set(origin, dir.normalize());
-    ray.far = far;
-    const hit = ray.intersectObjects(targets, false)[0];
-    return hit ? root.worldToLocal(hit.point.clone()).y : null;
+    const band = 0.11 * 1.5;
+    const pts: [number, number][] = [[0, z]];
+    for (let i = 0; i < 6; i++) pts.push([Math.cos((i / 6) * Math.PI * 2) * band, z + Math.sin((i / 6) * Math.PI * 2) * band]);
+    const hits: number[] = [];
+    for (const [x, pz] of pts) {
+      const origin = root.localToWorld(new THREE.Vector3(x, from, pz));
+      const dir = root.localToWorld(new THREE.Vector3(x, from - 1, pz)).sub(origin);
+      const far = dir.length() * (from + 1);
+      ray.set(origin, dir.normalize());
+      ray.far = far;
+      const hit = ray.intersectObjects(targets, false)[0];
+      if (hit) hits.push(root.worldToLocal(hit.point.clone()).y);
+    }
+    if (!hits.length) return null;
+    hits.sort((a, b) => a - b);
+    return hits[Math.floor(hits.length / 2)];
   }
 
   update(dt: number, speed: number, jolt: number): void {
