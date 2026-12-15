@@ -154,20 +154,20 @@ function bulbString(b: Adder, a: Vec, c: Vec, sag: number, n: number, r: number,
  * Tube along `curve` with helical stripes (candy canes, barber-pole garlands): the core in
  * `base`, `stripes` thin bands spiralling around it in `stripe`.
  */
-function stripedTube(b: Adder, curve: THREE.Curve<Vec>, r: number, base: Role, stripe: Role, stripes: number, turns: number, seg: number, radial = 10): void {
+function stripedTube(b: Adder, curve: THREE.Curve<Vec>, r: number, base: Role, stripe: Role, stripes: number, turns: number, seg: number, radial = 10, stripeRadial = 6, stripeSeg = seg * 2): void {
   b.add(base, new THREE.TubeGeometry(curve, seg, r, radial, false));
-  const frames = curve.computeFrenetFrames(seg * 2, false);
+  const frames = curve.computeFrenetFrames(stripeSeg, false);
   for (let k = 0; k < stripes; k++) {
     const pts: Vec[] = [];
-    for (let i = 0; i <= seg * 2; i++) {
-      const t = i / (seg * 2);
+    for (let i = 0; i <= stripeSeg; i++) {
+      const t = i / stripeSeg;
       const a = (k / stripes) * TAU + t * turns * TAU;
       const p = curve.getPointAt(t);
       const n = frames.normals[i];
       const bn = frames.binormals[i];
       pts.push(p.add(n.clone().multiplyScalar(Math.cos(a) * r * 0.86)).add(bn.clone().multiplyScalar(Math.sin(a) * r * 0.86)));
     }
-    b.add(stripe, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), seg * 2, r * 0.27, 6, false)); // sunk in: a painted band, not a coil
+    b.add(stripe, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), stripeSeg, r * 0.27, stripeRadial, false)); // sunk in: a painted band, not a coil
   }
 }
 
@@ -256,11 +256,9 @@ function jingleBell(t: ObjectType): PropParts {
   const [W, H] = t.size;
   const b = new Builder();
   const r = W / 2;
-  b.add('aluminium', new THREE.SphereGeometry(r, 12, 8), 0, r, 0);
+  b.add('aluminium', new THREE.SphereGeometry(r, 9, 6), 0, r, 0);
   b.add('darkTrim', box(r * 1.5, r * 0.12, r * 0.25), 0, r * 0.55, -r * 0.78, 0.6);
-  b.add('darkTrim', new THREE.SphereGeometry(r * 0.16, 6, 4), 0, r * 0.56, -r * 0.6);
-  b.add('aluminium', new THREE.TorusGeometry(r * 0.32, r * 0.09, 4, 10), 0, H - r * 0.35, 0);
-  b.add('aluminium', new THREE.TorusGeometry(r * 1.0, r * 0.06, 4, 16).rotateX(Q), 0, r, 0);
+  b.add('aluminium', new THREE.TorusGeometry(r * 0.32, r * 0.09, 3, 8), 0, H - r * 0.35, 0);
   return b.build();
 }
 
@@ -268,8 +266,8 @@ function starCookie(t: ObjectType): PropParts {
   const [W, H] = t.size; // shortbread star with a coloured icing star on top
   const b = new Builder();
   const R = W / 2;
-  b.add('gingerbread', flatSlab(starShape(R, R * 0.5), 0, H * 0.7, H * 0.18, 2));
-  b.add('glossyPlastic', flatSlab(starShape(R * 0.78, R * 0.4), H * 0.68, H * 0.3, H * 0.1, 2));
+  b.add('gingerbread', flatSlab(starShape(R, R * 0.5), 0, H * 0.7, H * 0.18, 1));
+  b.add('glossyPlastic', flatSlab(starShape(R * 0.78, R * 0.4), H * 0.68, H * 0.3));
   for (let i = 0; i < 5; i++) {
     const a = Q + (i / 5) * TAU + 0.6;
     b.add('snow', new THREE.SphereGeometry(H * 0.18, 4, 3), Math.cos(a) * R * 0.22, H * 1.0, -Math.sin(a) * R * 0.22);
@@ -283,7 +281,7 @@ function candyCane(t: ObjectType): PropParts {
   const r = H / 2;
   const R = (W - 2 * r) / 2;
   const path = canePath(v3(-W / 2 + r, r, D / 2 - r), v3(0, 0, -1), v3(1, 0, 0), D - 2 * r - R, R);
-  stripedTube(b, path, r, 'snow', 'glossyPlastic', 2, 5, 18, 6);
+  stripedTube(b, path, r, 'snow', 'glossyPlastic', 2, 5, 10, 5, 3, 16); // many on the map: ~300 tris
   return b.build();
 }
 
@@ -291,11 +289,9 @@ function ornament(t: ObjectType): PropParts {
   const [W, H] = t.size;
   const b = new Builder();
   const r = W / 2;
-  b.add('carPaint', new THREE.SphereGeometry(r, 16, 10), 0, r, 0);
-  b.add('gold', cyl(r * 0.28, r * 0.3, r * 0.3, 10), 0, r * 2.05, 0);
-  for (let i = 0; i < 6; i++) b.add('gold', box(r * 0.05, r * 0.12, r * 0.05), Math.cos(i) * r * 0.29, r * 1.93, Math.sin(i) * r * 0.29);
-  b.add('gold', new THREE.TorusGeometry(r * 0.16, r * 0.035, 4, 10), 0, H - r * 0.16, 0);
-  b.add('gold', new THREE.TorusGeometry(r * 1.0, r * 0.04, 4, 20).rotateX(Q), 0, r, 0);
+  b.add('carPaint', new THREE.SphereGeometry(r, 12, 8), 0, r, 0);
+  b.add('gold', cyl(r * 0.28, r * 0.3, r * 0.3, 8), 0, r * 2.05, 0);
+  b.add('gold', new THREE.TorusGeometry(r * 0.16, r * 0.035, 3, 8), 0, H - r * 0.16, 0);
   return b.build();
 }
 
@@ -343,12 +339,11 @@ function snowGlobe(t: ObjectType): PropParts {
   const b = new Builder();
   const r = W * 0.42;
   const base = H - 2 * r + 0.006;
-  b.add('paint', lathe([[0.001, 0], [W / 2, 0], [W / 2, base * 0.3], [W * 0.42, base * 0.7], [W * 0.4, base], [0.001, base]], 18));
-  b.add('gold', new THREE.TorusGeometry(W * 0.455, W * 0.015, 4, 18).rotateX(Q), 0, base * 0.3, 0);
-  b.add('snow', cyl(r * 0.85, r * 0.9, r * 0.25, 14), 0, base + r * 0.12, 0);
-  b.add('fir', new THREE.ConeGeometry(r * 0.32, r * 0.9, 8), 0, base + r * 0.7, 0);
+  b.add('paint', lathe([[0.001, 0], [W / 2, 0], [W / 2, base * 0.3], [W * 0.42, base * 0.7], [W * 0.4, base], [0.001, base]], 12));
+  b.add('snow', cyl(r * 0.85, r * 0.9, r * 0.25, 10), 0, base + r * 0.12, 0);
+  b.add('fir', new THREE.ConeGeometry(r * 0.32, r * 0.9, 6), 0, base + r * 0.7, 0);
   b.add('starGlow', new THREE.SphereGeometry(r * 0.06, 5, 3), 0, base + r * 1.17, 0);
-  b.add('clearGlass', new THREE.SphereGeometry(r, 16, 10, 0, TAU, 0, Math.PI * 0.86), 0, base + r * 0.94, 0);
+  b.add('clearGlass', new THREE.SphereGeometry(r, 12, 7, 0, TAU, 0, Math.PI * 0.86), 0, base + r * 0.94, 0);
   return b.build();
 }
 
@@ -377,15 +372,16 @@ function stocking(t: ObjectType): PropParts {
 function giftParts(b: Adder, w: number, h: number, d: number, wrap: Role, ribbon: Role, x = 0, y = 0, z = 0, yaw = 0): void {
   const put = (role: Role, g: THREE.BufferGeometry) => b.add(role, g.rotateY(yaw), x, y, z);
   const e = Math.min(w, d) * 0.02;
-  put(wrap, rbox(w, h, d, Math.min(w, h, d) * 0.04).translate(0, h / 2, 0));
+  const small = Math.max(w, d) < 1; // hundreds of these on the map: plain boxes, light bows
+  put(wrap, (small ? box(w, h, d) : rbox(w, h, d, Math.min(w, h, d) * 0.04)).translate(0, h / 2, 0));
   const rw = Math.min(w, d) * 0.14;
   put(ribbon, box(rw, h + e * 2, d + e * 2).translate(0, h / 2, 0));
   put(ribbon, box(w + e * 2, h + e * 2, rw).translate(0, h / 2, 0));
   // Bow: two looped tori and a knot; trailing tails.
   const bs = Math.min(w, d) * 0.22;
-  for (const s of [-1, 1]) put(ribbon, new THREE.TorusGeometry(bs * 0.55, bs * 0.16, 6, 14).scale(1, 0.62, 1).rotateZ(s * 0.5).translate(s * bs * 0.5, h + bs * 0.32, 0));
-  put(ribbon, ell(bs * 0.28, bs * 0.22, bs * 0.28, 8, 5).translate(0, h + bs * 0.12, 0));
-  for (const s of [-1, 1]) put(ribbon, box(rw * 0.8, e, bs * 0.9).translate(s * bs * 0.25, h + e, s * bs * 0.4).rotateY(s * 0.3));
+  for (const s of [-1, 1]) put(ribbon, new THREE.TorusGeometry(bs * 0.55, bs * 0.16, small ? 3 : 6, small ? 8 : 14).scale(1, 0.62, 1).rotateZ(s * 0.5).translate(s * bs * 0.5, h + bs * 0.32, 0));
+  put(ribbon, ell(bs * 0.28, bs * 0.22, bs * 0.28, small ? 5 : 8, small ? 3 : 5).translate(0, h + bs * 0.12, 0));
+  if (!small) for (const s of [-1, 1]) put(ribbon, box(rw * 0.8, e, bs * 0.9).translate(s * bs * 0.25, h + e, s * bs * 0.4).rotateY(s * 0.3));
 }
 
 function giftBox(t: ObjectType): PropParts {
@@ -415,52 +411,54 @@ function snowball(t: ObjectType): PropParts {
  * big white beard and hinged jaw, lacquered tinted tunic with gold epaulettes and belt, white
  * trousers, black boots, round plinth. Scaled to the type's size (small toy → 10 m giant).
  */
-function nutcrackerNominal(): PropParts {
+function nutcrackerNominal(lo: boolean): PropParts {
   const b = new Builder();
+  /** Segment count: the 42 cm toys are numerous, so they get ~half the segments of the guards. */
+  const sg = (n: number) => (lo ? Math.max(3, Math.round(n * 0.5)) : n);
   const coat = 'glossyPlastic' as const;
-  b.add('wood', lathe([[0.001, 0], [0.2, 0], [0.21, 0.03], [0.19, 0.06], [0.001, 0.065]], 20));
-  b.add('gold', new THREE.TorusGeometry(0.2, 0.008, 4, 24).rotateX(Q), 0, 0.03, 0);
+  b.add('wood', lathe([[0.001, 0], [0.2, 0], [0.21, 0.03], [0.19, 0.06], [0.001, 0.065]], sg(20)));
+  b.add('gold', new THREE.TorusGeometry(0.2, 0.008, sg(4), sg(24)).rotateX(Q), 0, 0.03, 0);
   // Boots and legs.
   for (const s of [-1, 1]) {
     b.add('darkTrim', rbox(0.09, 0.14, 0.15, 0.03), s * 0.055, 0.135, -0.015);
-    b.add('bone', cyl(0.04, 0.042, 0.18, 10), s * 0.055, 0.29, 0);
+    b.add('bone', cyl(0.04, 0.042, 0.18, sg(10)), s * 0.055, 0.29, 0);
   }
   // Tunic: flared skirt, chest, belt, buttons, epaulettes, arms.
-  b.add(coat, lathe([[0.001, 0.37], [0.13, 0.37], [0.115, 0.46], [0.11, 0.62], [0.12, 0.67], [0.001, 0.68]], 18));
-  b.add('darkTrim', cyl(0.117, 0.117, 0.035, 18), 0, 0.45, 0);
+  b.add(coat, lathe([[0.001, 0.37], [0.13, 0.37], [0.115, 0.46], [0.11, 0.62], [0.12, 0.67], [0.001, 0.68]], sg(18)));
+  b.add('darkTrim', cyl(0.117, 0.117, 0.035, sg(18)), 0, 0.45, 0);
   b.add('gold', box(0.045, 0.04, 0.02), 0, 0.45, -0.115);
-  for (let i = 0; i < 3; i++) b.add('gold', new THREE.SphereGeometry(0.01, 5, 3), 0, 0.5 + i * 0.05, -0.113);
+  for (let i = 0; i < 3; i++) b.add('gold', new THREE.SphereGeometry(0.01, sg(5), sg(3)), 0, 0.5 + i * 0.05, -0.113);
   b.add('gold', box(0.016, 0.2, 0.012), -0.035, 0.57, -0.108);
   b.add('gold', box(0.016, 0.2, 0.012), 0.035, 0.57, -0.108);
   for (const s of [-1, 1]) {
-    b.add('gold', ell(0.055, 0.02, 0.05, 10, 4), s * 0.125, 0.665, 0);
-    for (let k = 0; k < 5; k++) b.add('gold', cyl(0.004, 0.004, 0.035, 3), s * (0.1 + k * 0.012), 0.64, -0.03 + k * 0.012);
-    limb(b, coat, v3(s * 0.13, 0.65, 0), v3(s * 0.155, 0.5, -0.03), 0.034, 0.03);
-    b.add('bone', new THREE.SphereGeometry(0.03, 8, 5), s * 0.158, 0.47, -0.035);
+    b.add('gold', ell(0.055, 0.02, 0.05, sg(10), sg(4)), s * 0.125, 0.665, 0);
+    for (let k = 0; k < 5; k++) b.add('gold', cyl(0.004, 0.004, 0.035, sg(3)), s * (0.1 + k * 0.012), 0.64, -0.03 + k * 0.012);
+    limb(b, coat, v3(s * 0.13, 0.65, 0), v3(s * 0.155, 0.5, -0.03), 0.034, 0.03, sg(8));
+    b.add('bone', new THREE.SphereGeometry(0.03, sg(8), sg(5)), s * 0.158, 0.47, -0.035);
   }
-  b.add('darkTrim', cyl(0.006, 0.006, 0.42, 5), 0.16, 0.58, -0.06, 0.12, 0, -0.06); // sabre
+  b.add('darkTrim', cyl(0.006, 0.006, 0.42, sg(5)), 0.16, 0.58, -0.06, 0.12, 0, -0.06); // sabre
   b.add('gold', box(0.05, 0.012, 0.012), 0.16, 0.45, -0.075);
   // Head: face, jaw, beard, nose, eyes, hair.
-  b.add('bone', cyl(0.085, 0.088, 0.14, 16), 0, 0.76, 0);
+  b.add('bone', cyl(0.085, 0.088, 0.14, sg(16)), 0, 0.76, 0);
   b.add('bone', rbox(0.15, 0.05, 0.15, 0.02), 0, 0.685, -0.01);
-  b.add('snow', ell(0.095, 0.075, 0.06, 12, 6), 0, 0.71, -0.06);
-  b.add('snow', ell(0.07, 0.022, 0.03, 8, 4), 0, 0.765, -0.085); // moustache
-  b.add('festiveRed', ell(0.016, 0.02, 0.02, 6, 4), 0, 0.785, -0.09);
+  b.add('snow', ell(0.095, 0.075, 0.06, sg(12), sg(6)), 0, 0.71, -0.06);
+  b.add('snow', ell(0.07, 0.022, 0.03, sg(8), sg(4)), 0, 0.765, -0.085); // moustache
+  b.add('festiveRed', ell(0.016, 0.02, 0.02, sg(6), sg(4)), 0, 0.785, -0.09);
   for (const s of [-1, 1]) {
-    b.add('darkTrim', ell(0.011, 0.014, 0.006, 6, 4), s * 0.032, 0.81, -0.083);
-    b.add('snow', ell(0.03, 0.06, 0.05, 8, 5), s * 0.085, 0.77, 0.01);
-    b.add('festiveRed', new THREE.SphereGeometry(0.014, 6, 4), s * 0.05, 0.775, -0.078);
+    b.add('darkTrim', ell(0.011, 0.014, 0.006, sg(6), sg(4)), s * 0.032, 0.81, -0.083);
+    b.add('snow', ell(0.03, 0.06, 0.05, sg(8), sg(5)), s * 0.085, 0.77, 0.01);
+    b.add('festiveRed', new THREE.SphereGeometry(0.014, sg(6), sg(4)), s * 0.05, 0.775, -0.078);
   }
   // Busby: tall black hat, gold band and badge, red plume.
-  b.add('darkTrim', lathe([[0.001, 0.82], [0.095, 0.82], [0.1, 0.9], [0.098, 1.0], [0.085, 1.03], [0.001, 1.035]], 16));
-  b.add('gold', cyl(0.098, 0.098, 0.03, 16), 0, 0.84, 0);
+  b.add('darkTrim', lathe([[0.001, 0.82], [0.095, 0.82], [0.1, 0.9], [0.098, 1.0], [0.085, 1.03], [0.001, 1.035]], sg(16)));
+  b.add('gold', cyl(0.098, 0.098, 0.03, sg(16)), 0, 0.84, 0);
   b.add('gold', flatSlab(starShape(0.032, 0.015), 0, 0.006).rotateX(Q).translate(0, 0.93, -0.098));
-  b.add('festiveRed', ell(0.022, 0.06, 0.022, 8, 5), 0.05, 1.0, -0.06, 0, 0, -0.25);
+  b.add('festiveRed', ell(0.022, 0.06, 0.022, sg(8), sg(5)), 0.05, 1.0, -0.06, 0, 0, -0.25);
   return b.build();
 }
 
 function nutcracker(t: ObjectType): PropParts {
-  const parts = nutcrackerNominal();
+  const parts = nutcrackerNominal(t.size[1] < 1);
   const [W, H, D] = t.size;
   const k = H / 1.035;
   const sx = W / (0.42 * k);
@@ -541,12 +539,12 @@ function sled(t: ObjectType): PropParts {
   for (const s of [-1, 1]) {
     const x = s * (W / 2 - 0.035);
     const pts = [v3(x, 0.03, hl - 0.06), v3(x, 0.02, 0), v3(x, 0.03, -hl + 0.22), v3(x, 0.12, -hl + 0.04), v3(x, 0.26, -hl + 0.06), v3(x, 0.27, -hl + 0.2), v3(x, 0.2, -hl + 0.22)];
-    b.add('steel', new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.014, 6));
+    b.add('steel', new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 14, 0.014, 4));
     for (const z of [-0.25, 0.1, 0.42]) b.add('steel', box(0.02, H * 0.55, 0.03), x, H * 0.33, z * D * 0.75);
   }
-  for (let i = 0; i < 5; i++) b.add('paint', rbox(W, 0.025, D * 0.13, 0.008), 0, H * 0.62, -hl * 0.55 + i * D * 0.16);
-  for (const s of [-1, 1]) b.add('paint', rbox(0.05, 0.04, D * 0.8, 0.01), s * (W / 2 - 0.03), H * 0.58, 0.02);
-  b.add('straw', new THREE.TubeGeometry(new THREE.CatmullRomCurve3([v3(-W / 2 + 0.04, 0.27, -hl + 0.12), v3(-0.05, 0.12, -hl - 0.05), v3(0.15, 0.01, -hl - 0.02), v3(0.2, 0.01, -hl + 0.3)]), 16, 0.008, 4));
+  for (let i = 0; i < 5; i++) b.add('paint', box(W, 0.025, D * 0.13), 0, H * 0.62, -hl * 0.55 + i * D * 0.16);
+  for (const s of [-1, 1]) b.add('paint', box(0.05, 0.04, D * 0.8), s * (W / 2 - 0.03), H * 0.58, 0.02);
+  b.add('straw', new THREE.TubeGeometry(new THREE.CatmullRomCurve3([v3(-W / 2 + 0.04, 0.27, -hl + 0.12), v3(-0.05, 0.12, -hl - 0.05), v3(0.15, 0.01, -hl - 0.02), v3(0.2, 0.01, -hl + 0.3)]), 8, 0.008, 3));
   return b.build();
 }
 
@@ -1051,7 +1049,7 @@ function decoratedFir(t: ObjectType, seed: number): PropParts {
   const R = W / 2;
   b.add('wood', cyl(0.14, 0.2, 0.8, 8), 0, 0.4, 0);
   b.add('snow', lump(R * 0.75, 0.15, R * 0.75, 2, seed), 0, 0.03, 0);
-  const ws = firStack(b, R, H - 0.75, 0.45, 5, 28, seed);
+  const ws = firStack(b, R, H - 0.75, 0.45, 5, 18, seed);
   decorate(b, ws, R, seed, 0.11, 34);
   b.add('starGlow', slab(starShape(0.3, 0.13), 0.1, 0.02), 0, H - 0.3, 0);
   b.add('gold', slab(starShape(0.36, 0.16), 0.06, 0.01), 0, H - 0.3, 0.04);
@@ -1065,7 +1063,7 @@ function firTree(t: ObjectType, seed: number): PropParts {
   const R = W / 2;
   b.add('wood', cyl(0.13, 0.2, 0.9, 8), 0, 0.45, 0);
   b.add('snow', lump(R * 0.7, 0.14, R * 0.7, 2, seed), 0, 0.02, 0);
-  firStack(b, R, H - 0.5, 0.5, 5, 26, seed + 3);
+  firStack(b, R, H - 0.5, 0.5, 4, 15, seed + 3);
   return b.build();
 }
 
@@ -1079,7 +1077,7 @@ function decorate(b: Adder, ws: { rb: number; rt: number; y: number; h: number }
       const p = onWhorl(w, a, 0.12 + 0.1 * (i % 2), 1.02);
       const role: Role = n % 3 === 0 && tinted ? tinted : n % 3 === 1 ? 'gold' : 'festiveRed';
       const r = br * (0.85 + 0.3 * hash(n, seed));
-      b.add(role, new THREE.SphereGeometry(r, 10, 7), p.x, p.y - r * 1.3, p.z);
+      b.add(role, new THREE.SphereGeometry(r, 8, 5), p.x, p.y - r * 1.3, p.z);
       n++;
     }
   });
@@ -1403,7 +1401,7 @@ function treeTier(t: ObjectType, seed: number): PropParts {
   const R = W / 2;
   // The three tiers continue one cone (base r 15 at 10 m → apex ~56 m): the lower two are frustums.
   const topRatio = W > 26 ? 0.62 : W > 18 ? 0.44 : 0;
-  const ws = firStack(b, R, H, 0, 5, 64, seed + W, true, topRatio);
+  const ws = firStack(b, R, H, 0, 5, 44, seed + W, true, topRatio);
   // Baubles: big, three materials, hung at the whorl edges.
   let n = 0;
   const roles: Role[] = ['festiveRed', 'gold', 'ice', 'festiveRed', 'gold'];
@@ -1413,7 +1411,7 @@ function treeTier(t: ObjectType, seed: number): PropParts {
       const a = (i / count) * TAU + k * 0.7 + seed;
       const p = onWhorl(w, a, 0.08 + 0.12 * (i % 2), 1.02);
       const r = 0.45 + 0.25 * hash(n, seed + W);
-      b.add(roles[n % roles.length], new THREE.SphereGeometry(r, 14, 10), p.x, p.y - r * 1.25, p.z);
+      b.add(roles[n % roles.length], new THREE.SphereGeometry(r, 10, 7), p.x, p.y - r * 1.25, p.z);
       b.add('gold', cyl(r * 0.25, r * 0.25, r * 0.3, 8), p.x, p.y + r * 0.0, p.z);
       n++;
     }
@@ -1441,7 +1439,7 @@ function treeTier(t: ObjectType, seed: number): PropParts {
     const local = f * ws.length - k;
     const a = f * TAU * 7 + seed;
     const p = onWhorl(w, a, 0.1 + local * 0.75, 1.01);
-    b.add(glows[i % glows.length], new THREE.SphereGeometry(0.2, 6, 4), p.x, p.y, p.z);
+    b.add(glows[i % glows.length], new THREE.SphereGeometry(0.2, 5, 3), p.x, p.y, p.z);
   }
   return b.build();
 }

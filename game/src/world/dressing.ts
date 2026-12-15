@@ -272,16 +272,16 @@ export function buildDressing(spec: DressingSpec): Dressing {
     const seed = rand() * 10;
     const green = new THREE.Color(0x26422e).offsetHSL((rand() - 0.5) * 0.03, (rand() - 0.5) * 0.1, (rand() - 0.5) * 0.04).getHex();
     trunkParts.push(new THREE.CylinderGeometry(0.16, 0.26, h * 0.25, 6).translate(tx, base + h * 0.125, tz));
-    const whorls = 4;
+    const whorls = 3;
     for (let k = 0; k < whorls; k++) {
       const t0 = k / whorls;
-      const y = base + h * (0.14 + t0 * 0.7);
-      const wh = h * 0.34;
+      const y = base + h * (0.14 + t0 * 0.66);
+      const wh = h * 0.42;
       const rb = R * (1 - t0 * 0.82);
-      const rt = R * Math.max(0.05, 1 - (t0 + 0.25) * 0.86) * 0.5;
+      const rt = R * Math.max(0.05, 1 - (t0 + 0.34) * 0.86) * 0.5;
       const tips = Math.round(8 + rb * 1.6);
-      pineParts.push(paintPine(firWhorl(rb, rt, wh, 0, 12, tips, wh * 0.12, seed + k).translate(tx, y, tz), green));
-      pineParts.push(paintPine(whorlSnow(rb, rt, wh, 0, 12, tips, wh * 0.12, seed + k).translate(tx, y, tz), 0xe6edf6));
+      pineParts.push(paintPine(firWhorl(rb, rt, wh, 0, 9, tips, wh * 0.12, seed + k).translate(tx, y, tz), green));
+      pineParts.push(paintPine(whorlSnow(rb, rt, wh, 0, 9, tips, wh * 0.12, seed + k).translate(tx, y, tz), 0xe6edf6));
     }
   };
   const paintPine = (g: THREE.BufferGeometry, hex: number) => {
@@ -365,6 +365,8 @@ export function buildDressing(spec: DressingSpec): Dressing {
   const trunkMesh = new THREE.Mesh(mergeGeometries(woodParts)!, bark);
   trunkMesh.name = 'DRESS_TreeTrunks';
   trunkMesh.castShadow = trunkMesh.receiveShadow = true;
+  // The Christmas fir forest stands outside the wall: its shadows never reach play, skip the pass.
+  if (spec.pine) trunkMesh.castShadow = false;
   if (spec.scrapAlley) colliders.push({ cx: 4.3, cz: -2.34, hx: 0.06, hz: 0.06, yaw: 0 });
 
   const leafUniforms = { uTime: { value: 0 }, uFadeNear: { value: 0 } };

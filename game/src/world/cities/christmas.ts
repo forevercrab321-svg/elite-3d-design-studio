@@ -359,7 +359,7 @@ function build(): CityDef {
   // ── Snowy fir forest beyond the wall (dressing). The key light comes from the north-west, so
   // trees on those sides would throw long shadows over the play area: thinner there.
   const frand = createSeededRandom(1225 ^ 0x5a1);
-  for (let i = 0; i < 520 && trees.length < 150; i++) {
+  for (let i = 0; i < 520 && trees.length < 125; i++) {
     const side = Math.floor(frand() * 4);
     const along = (frand() * 2 - 1) * (HALF + 30);
     const out = HALF + 5 + frand() * 30;

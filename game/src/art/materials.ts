@@ -215,7 +215,7 @@ export class MaterialLibrary {
       // Christmas Village ground: fresh snow (drifts + glints), snow-dusted cobbles, the frozen pond.
       snowGround: snowSurface(std({ color: 0xeef3fa, ...tex(kit.plaster, 0.5), roughness: 0.86, metalness: 0, envMapIntensity: 0.85 }), true),
       cobble: snowSurface(std({ color: 0x8e8a86, ...tex(kit.sidewalk, 1.3), roughness: 0.72, metalness: 0 }), false, true),
-      rinkIce: phy({ color: 0x6f98b0, roughness: 0.05, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.5, normalMap: kit.asphalt.normalMap, normalScale: new THREE.Vector2(0.08, 0.08) }),
+      rinkIce: phy({ color: 0x6f98b0, roughness: 0.08, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.5 }),
     };
     for (const [name, m] of Object.entries(this.arch)) m.name = `MAT_ARCH_${name}`;
 
