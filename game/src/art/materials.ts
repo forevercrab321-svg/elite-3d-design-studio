@@ -177,7 +177,9 @@ export class MaterialLibrary {
       greenGlow: std({ color: 0x084010, emissive: 0x30ff60, emissiveIntensity: 1.8, roughness: 0.3 }),
       blueGlow: std({ color: 0x081840, emissive: 0x4080ff, emissiveIntensity: 1.8, roughness: 0.3 }),
     };
-    for (const r of ['fir', 'snow', 'gold', 'festiveRed', 'ice'] as const) nearFade(this.roles[r]);
+    // 'lamps' too: the Giant Tree's bulbs (fairy / red / green / blue / star glows fold into it) must
+    // dissolve with the canopy they hang in, not float in the hole it leaves.
+    for (const r of ['fir', 'snow', 'gold', 'festiveRed', 'ice', 'lamps'] as const) nearFade(this.roles[r]);
     for (const [name, m] of Object.entries(this.roles)) m.name = `MAT_${name}`;
 
     this.arch = {
