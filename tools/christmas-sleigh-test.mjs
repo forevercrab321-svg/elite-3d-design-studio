@@ -90,6 +90,18 @@ async function solo() {
     window.__ARENA__.autopilot(true);
   }, city);
   let s = await stepTo(p, 3);
+  // Record every eat this page applies to a machine it owns: mass before / after vs the gain.
+  await p.evaluate(() => {
+    const s = window.__ARENA__.game().sleigh;
+    const orig = s.applyEat.bind(s);
+    window.__giftMass = [];
+    s.applyEat = (gift, a, at, gain, news) => {
+      const before = a.mass;
+      const fresh = gift.eatBy === null;
+      orig(gift, a, at, gain, news);
+      if (fresh && news && a.owned) window.__giftMass.push([a.name, before, a.mass, gain]);
+    };
+  });
   let sl = await sleighState(p);
   ok(sl && sl.hats.every((h) => h === 'DECO_Hat_santa'), `[solo] every machine wears the Santa hat [${sl?.hats.join(', ')}]`);
   ok(sl && !sl.pass, '[solo] no pass before the first one is due');
@@ -110,21 +122,18 @@ async function solo() {
     for (const gf of sl.gifts) {
       if (!gifts.has(gf.id)) {
         gifts.set(gf.id, { ...gf, firstSeen: sl.t });
-        // Landing rules checked on the page at the moment it is released.
-        const v = await p.evaluate(({ x, z, kind, id }) => {
+        // Landing rules, checked on the page with the game's own rule as soon as the gift exists:
+        // in bounds, open ground (sleigh.validSpot without the machine part), and no machine that
+        // could eat it within the eater clearance (2 m slack: machines moved since the release).
+        const v = await p.evaluate(({ x, z, kind }) => {
           const g = window.__ARENA__.game();
-          const b = g.city.bounds;
-          const inside = x > b.minX + 7.9 && x < b.maxX - 7.9 && z > b.minZ + 7.9 && z < b.maxZ - 7.9;
-          // Open ground: re-run the rule without the eater / other-gift parts.
-          const st = g.world.staticColliders.some((o) => Math.abs(o.cx - x) < o.hx + o.hz + 2 && Math.abs(o.cz - z) < o.hx + o.hz + 2 && (() => {
-            const c = Math.cos(o.yaw), s = Math.sin(o.yaw), dx = x - o.cx, dz = z - o.cz;
-            const lx = dx * c - dz * s, lz = dx * s + dz * c;
-            return Math.abs(lx) < o.hx && Math.abs(lz) < o.hz;
-          })());
-          const props = g.world.objects.filter((o) => o.state !== 'absorbed' && o.def.objectClass >= 4 && Math.hypot(o.x - x, o.z - z) < Math.min(o.def.size[0], o.def.size[2]) * 0.5).map((o) => o.typeId);
-          return { inside, st, props, id };
+          const s = g.sleigh;
+          const ground = s.validSpot(x, z, kind, false);
+          const req = [0.3, 0.6, 0.9, 0.6][kind];
+          const eaters = g.actors.filter((a) => a.alive && a.power >= req && Math.hypot(a.x - x, a.z - z) < a.diameter * 0.5 + 4 - 2 - a.speed * 0.5).map((a) => a.name);
+          return { ground, eaters };
         }, gf);
-        if (!v.inside || v.st || v.props.length) bad.push({ ...gf, ...v });
+        if (!v.ground || (sl.t - gf.tr < 0.6 && v.eaters.length)) bad.push({ ...gf, ...v });
       }
       const rec = gifts.get(gf.id);
       if (gf.eatBy !== null && rec.eatBy === null) Object.assign(rec, { eatBy: gf.eatBy, gain: gf.gain, eatenAt: sl.t });
@@ -158,7 +167,8 @@ async function solo() {
   const byPass = new Map();
   for (const g of gifts.values()) byPass.set(Math.floor(g.id / 8), [...(byPass.get(Math.floor(g.id / 8)) ?? []), g]);
   const counts = list.map((x) => (byPass.get(x.n) ?? []).filter((g) => g.kind !== 3).length);
-  ok(counts.every((c) => c >= 3 && c <= 6), `[solo] 4–6 gifts per pass (a spot may be skipped when nothing is open) [${counts.join(', ')}]`);
+  const skipped = await p.evaluate(() => [...window.__ARENA__.game().sleigh.skipped]);
+  ok(counts.every((c) => c >= 4 && c <= 6), `[solo] 4–6 gifts per pass [${counts.join(', ')}; skipped drops: ${skipped.length}]`);
   const goldenPasses = list.filter((x) => (byPass.get(x.n) ?? []).some((g) => g.kind === 3)).map((x) => x.n);
   ok(goldenPasses.length >= 1 && goldenPasses.every((n) => (n + 1) % 3 === 0), `[solo] a Golden Gift on every third pass [passes ${goldenPasses.join(', ')}]`);
   ok(bad.length === 0, `[solo] every landing spot is in bounds, on open ground, never inside a building or big prop${bad.length ? ` ${JSON.stringify(bad.slice(0, 3))}` : ''}`);
@@ -169,7 +179,10 @@ async function solo() {
   ok(s.phase === 'results', `[solo] the round ends normally [${s.phase} at ${s.t.toFixed(1)} s]`);
   await p.screenshot({ path: `${shots}/solo-results.jpg` });
   ok(errors.length === 0, `[solo] no page errors${errors.length ? `: ${errors.slice(0, 3).join(' | ')}` : ''}`);
-  void massChecks;
+  const masses = await p.evaluate(() => window.__giftMass);
+  massChecks = masses.length;
+  const wrong = masses.filter(([, b, a, g]) => Math.abs(a - b - g) > 0.01 || g <= 0);
+  ok(massChecks >= gifts.size * 0.5 && wrong.length === 0, `[solo] each eater's mass rises by exactly the gift's gain (${massChecks} eats checked${wrong.length ? `, wrong: ${JSON.stringify(wrong.slice(0, 3))}` : ''}; e.g. ${masses.slice(0, 2).map(([n, b, a, g]) => `${n} ${b.toFixed(1)}→${a.toFixed(1)} (+${g})`).join(', ')})`);
   await ctx.close();
 }
 
