@@ -43,7 +43,7 @@ export interface HornDef {
   gift?: GiftRule;
 }
 
-export type HatId = 'none' | 'party' | 'cone' | 'chef' | 'propeller' | 'crown';
+export type HatId = 'none' | 'party' | 'cone' | 'chef' | 'propeller' | 'crown' | 'santa';
 
 export interface HatDef {
   id: HatId;
@@ -92,6 +92,8 @@ export const HATS: HatDef[] = [
   { id: 'none', name: 'No hat', nameZh: '不戴帽子', price: 0, icon: '🚫' },
   { id: 'party', name: 'Party Hat', nameZh: '派对帽', price: 0, gift: 'share', icon: '🎉' },
   { id: 'crown', name: 'Squad Crown', nameZh: '四人团皇冠', price: 0, gift: 'friend3', icon: '👑' },
+  // Christmas 2026: free for everyone (a seasonal gift; every machine wears it on the Christmas map).
+  { id: 'santa', name: 'Santa Hat', nameZh: '圣诞帽', price: 0, icon: '🎅' },
   { id: 'cone', name: 'Traffic Cone', nameZh: '雪糕筒', price: 150, icon: '🚧' },
   { id: 'chef', name: 'Chef Hat', nameZh: '厨师帽', price: 250, icon: '👨‍🍳' },
   { id: 'propeller', name: 'Propeller Cap', nameZh: '竹蜻蜓帽', price: 350, icon: '🚁' },
