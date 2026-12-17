@@ -49,7 +49,14 @@ beats.forEach(([a, b, min, text, cuts = []], i) => {
   // Two lines when long: break after the first sentence mark so nothing runs off the 1080 px frame.
   writeFileSync(capFile, text.length > 20 ? text.replace(/([.!?…]+)\s+/, '$1\n') : text);
   // The last beat sits on the results card: caption goes above it.
-  const y = i === beats.length - 1 ? (process.env.LAST_Y ?? 'h*0.20') : 'h*0.60';
+  let y = i === beats.length - 1 ? (process.env.LAST_Y ?? 'h*0.20') : 'h*0.60';
+  // LAST_BAND=y0:y1 (fractions of the height): on the last beat a dark band covers that strip of the
+  // results card (e.g. a test-mode "+0 coins" stats row) and the caption sits inside it.
+  if (i === beats.length - 1 && process.env.LAST_BAND) {
+    const [y0, y1] = process.env.LAST_BAND.split(':').map(Number);
+    caps.push(`drawbox=x=0:y=ih*${y0}:w=iw:h=ih*${(y1 - y0).toFixed(4)}:color=0x15171c@0.96:t=fill:enable='gte(t,${(t - 1 / 60).toFixed(4)})'`);
+    y = `h*${((y0 + y1) / 2).toFixed(4)}-text_h/2`;
+  }
   caps.push(`drawtext=fontfile=${font}:textfile=${capFile}:fontsize=60:line_spacing=12:text_align=C:fontcolor=white:borderw=8:bordercolor=black@0.9:x=(w-text_w)/2:y=${y}:enable='gte(t,${(t - 1 / 60).toFixed(4)})*lt(t,${(t + len - 1 / 60).toFixed(4)})'`);
   aparts.push({ file: voFile, at: t });
   t += len;
