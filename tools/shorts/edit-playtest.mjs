@@ -5,6 +5,16 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+
+// Two-line captions: break after the first sentence; with no sentence break, at the space nearest the middle.
+function wrapCaption(text) {
+  if (text.length <= 20) return text;
+  if (/[.!?…]+\s+/.test(text)) return text.replace(/([.!?…]+)\s+/, '$1\n');
+  const mid = text.length / 2;
+  let best = -1;
+  for (let i = 0; i < text.length; i++) if (text[i] === ' ' && (best < 0 || Math.abs(i - mid) < Math.abs(best - mid))) best = i;
+  return best < 0 ? text : text.slice(0, best) + '\n' + text.slice(best + 1);
+}
 const root = resolve(import.meta.dirname, '../..');
 const dir = process.argv[2] ?? '/tmp/claude-0/shorts/play5';
 const vo = process.argv[3] ?? '/tmp/claude-0/vo';
@@ -47,7 +57,7 @@ beats.forEach(([a, b, min, text, cuts = []], i) => {
   vparts.push(`[${i}:v]trim=end_frame=${b - a}${drop ? `,select='not(${drop})',setpts=N/30/TB` : ''},setpts=(PTS-STARTPTS)/${speed.toFixed(4)},fps=30,tpad=stop_mode=clone:stop_duration=1,trim=end_frame=${Math.round(len * 30)},scale=1080:1920:flags=lanczos[v${i}]`);
   const capFile = `/tmp/claude-0/shorts/pcap-${i}.txt`;
   // Two lines when long: break after the first sentence mark so nothing runs off the 1080 px frame.
-  writeFileSync(capFile, text.length > 20 ? text.replace(/([.!?…]+)\s+/, '$1\n') : text);
+  writeFileSync(capFile, wrapCaption(text));
   // The last beat sits on the results card: caption goes above it.
   let y = i === beats.length - 1 ? (process.env.LAST_Y ?? 'h*0.20') : 'h*0.60';
   // LAST_BAND=y0:y1 (fractions of the height): on the last beat a dark band covers that strip of the
