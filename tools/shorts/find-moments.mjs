@@ -18,7 +18,13 @@ const kinds = [
   [(e) => /👻 You got/.test(e.feed ?? ''), 'CAUGHT by a villain (score reset)', 4, 2.5],
   [(e) => /👻 (?!You)/.test(e.feed ?? ''), 'villain catches someone else', 3, 2],
   [(e) => e.ev === 'scoresLocked', 'THE SHRINK: scores lock, villains rise', 1, 8],
-  [(e) => e.ev === 'landmark' || e.ev === 'collapse', 'landmark / building down', 2, 2],
+  [(e) => e.ev === 'landmark', 'LANDMARK DOWN (Giant Tree / tower topples)', 3, 6],
+  [(e) => e.ev === 'collapse', 'building down', 2, 2],
+  [(e) => /^🎁 You grabbed the Golden Gift/.test(e.feed ?? ''), 'GOLDEN GIFT: the player grabs it', 3, 2.5],
+  [(e) => /^🎁 (?!You).* grabbed the Golden Gift/.test(e.feed ?? ''), 'GOLDEN GIFT STOLEN by a rival', 3, 2],
+  [(e) => /^🎅 Santa's dropping gifts — and a Golden/.test(e.feed ?? ''), 'SANTA FLIES OVER (golden pass)', 0.5, 8],
+  [(e) => /^🎅 Santa's dropping gifts!/.test(e.feed ?? ''), 'Santa flies over', 0.5, 6],
+  [(e) => e.ev === 'gift' && !e.golden, 'player eats a gift', 1, 1],
 ];
 const out = [];
 for (const e of log) {

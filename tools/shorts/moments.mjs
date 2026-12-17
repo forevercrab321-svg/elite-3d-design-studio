@@ -5,7 +5,7 @@
 // acts.json (per-frame match time + real-time flag, feed lines and game events).
 // Frames are JPEG (q92, ~1/6 of PNG: a full round is ~7000 frames); edit with FRAME_EXT=jpg.
 // acts.json: times[] (match time per frame), rt[] (1 real time, 2 half speed, 0 fast), log[].
-//   CAPTURE_BASE=http://127.0.0.1:4410/ SEED=5 [CITY=halloween] node tools/shorts/moments.mjs
+//   CAPTURE_BASE=http://127.0.0.1:4410/ SEED=5 [CITY=halloween|christmas] node tools/shorts/moments.mjs
 // Use a PORTAL build (neutral villain names) for anything published.
 import { chromium } from '@playwright/test';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -31,7 +31,12 @@ await p.evaluate(async (city) => {
   const feed = G.onFeed;
   G.onFeed = (m, k) => { window.__log.push({ t: G.matchTime, feed: m, k, mass: Math.round(G.local.mass) }); feed?.(m, k); };
   const ev = G.onEvent;
-  G.onEvent = (e) => { if (!['beep', 'dashReady', 'absorb', 'pop', 'crunch', 'hunterNear', 'boing'].includes(e.kind)) window.__log.push({ t: G.matchTime, ev: e.kind, mass: Math.round(G.local.mass) }); ev?.(e); };
+  G.onEvent = (e) => {
+    if (!['beep', 'dashReady', 'absorb', 'pop', 'crunch', 'hunterNear', 'boing', 'sleighBells'].includes(e.kind)) window.__log.push({ t: G.matchTime, ev: e.kind, golden: e.golden || undefined, mass: Math.round(G.local.mass) });
+    // Christmas Village: the Giant Tree coming down stays in real time to the end.
+    if (e.kind === 'landmark') window.__climaxUntil = G.matchTime + 8;
+    ev?.(e);
+  };
   // 2 = something can happen to the player right now, 1 = a dash (may end in a stun), 0 = quiet.
   window.__danger = () => {
     const G = g();
@@ -39,6 +44,16 @@ await p.evaluate(async (city) => {
     if (!L || !L.alive) return 0;
     const st = G.hunt?.stage();
     if (st === 'rise') return 2; // the shrink and the villains rising: always real time
+    if (G.matchTime < (window.__climaxUntil ?? -1)) return 2;
+    // Christmas Village: Santa's sleigh overhead (half speed so it crosses the screen) and gifts to race for.
+    const S = G.sleigh;
+    if (S) {
+      const gold = S.golden();
+      if (gold && Math.hypot(gold.x - L.x, gold.z - L.z) < 35 && G.matchTime > gold.tr + gold.fall - 3) return 2;
+      for (const x of S.gifts.values()) if (x.eatBy === null && G.matchTime > x.tr + x.fall - 1.5 && Math.hypot(x.x - L.x, x.z - L.z) < 10) return 1;
+      const pos = S.sleighAt(G.matchTime);
+      if (pos && Math.hypot(pos.x - L.x, pos.z - L.z) < 70) return 1;
+    }
     if (st === 'chase') {
       // Lunge range is 6 m: real time once a villain is about to strike, half speed while one stalks.
       let near = Infinity;
@@ -86,7 +101,7 @@ let slowUntil = -1; // real time (1/30 s per frame) until this match time
 let halfUntil = -1; // half speed (a dash, a villain stalking) until this match time
 let lastT = 0;
 for (let guard = 0; guard < 9000; guard++) {
-  const want = lastT < slowUntil ? 1 / 30 : lastT < halfUntil ? 1 / 15 : lastT >= 312 ? CHASE : FAST;
+  const want = lastT < slowUntil ? 1 / 30 : lastT < halfUntil ? 1 / 15 : lastT >= 312 && (process.env.CITY ?? 'halloween') === 'halloween' ? CHASE : FAST;
   const s = await p.evaluate(({ dt, dry }) => {
     let danger = 0;
     // Small ticks; a fast chunk stops as soon as something starts so the next frames catch it.
