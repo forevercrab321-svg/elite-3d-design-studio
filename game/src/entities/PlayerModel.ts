@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { SkinDef } from '../config/cosmetics';
+import { liveryTextures } from './BodyKit';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { MaterialLibrary } from '../art/materials';
@@ -45,6 +46,16 @@ export class PlayerModel {
     const R = lib.roles;
     const vdef = VEHICLES[look];
     const shell = new THREE.MeshPhysicalMaterial({ name: 'MAT_Player_Shell', color: skin?.shell ?? vdef.shell, roughness: skin?.roughness ?? 0.34, metalness: skin?.metalness ?? 0.1, clearcoat: 1, clearcoatRoughness: 0.12, envMapIntensity: 1.1 });
+    // Livery skins paint the shell with a tileable pattern; its bright parts glow a little.
+    if (skin?.pattern) {
+      const tex = liveryTextures(skin.pattern);
+      shell.map = tex.map;
+      if (tex.emissive) {
+        shell.emissiveMap = tex.emissive;
+        shell.emissive.set(0xffffff);
+        shell.emissiveIntensity = skin.pattern === 'galaxy' ? 0.9 : 0.6;
+      }
+    }
     const gunmetal = new THREE.MeshStandardMaterial({ name: 'MAT_Player_Gunmetal', color: 0x3a3f44, roughness: 0.42, metalness: 0.85, envMapIntensity: 1.1 });
     // Hazard chevrons scaled for a ~0.5 m lip: clone the kit texture with its own repeat.
     const hz = lib.kit.hazard;

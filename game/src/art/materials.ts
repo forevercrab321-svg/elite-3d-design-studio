@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { signTexture, type TextureKit } from './textures';
 import { createSignAtlas } from './signs';
-import { interiorMapping, weathering } from './surfaceShaders';
+import { interiorMapping, nearFade, snowSurface, weathering } from './surfaceShaders';
 import type { Quality } from './postfx';
 
 /** Parameters only MeshPhysicalMaterial understands (dropped when the low tier folds it to standard). */
@@ -55,7 +55,19 @@ export type Role =
   | 'ghostGlow' // folded into 'lamps': green spectral light
   | 'pumpkinGlow' // folded into 'lamps': candle-flame orange
   | 'windowGlow' // folded into 'lamps': warm lit window
-  | 'witchGlow'; // folded into 'lamps': violet witch light
+  | 'witchGlow' // folded into 'lamps': violet witch light
+  // Christmas Village kit
+  | 'snow' // packed snow and sugar icing: soft blue-white, matte with a faint sheen
+  | 'fir' // dark fir needles (garlands, wreaths, decorated trees)
+  | 'gold' // polished brass / gilt (bells, ornament caps, scrollwork)
+  | 'gingerbread' // baked biscuit: warm brown, crumb texture
+  | 'ice' // carved ice: pale cyan, glassy, slightly translucent
+  | 'festiveRed' // lacquered Christmas red (sleigh, nutcracker coats, bows)
+  | 'fairyGlow' // folded into 'lamps': warm-white fairy bulbs
+  | 'starGlow' // folded into 'lamps': golden star light
+  | 'redGlow' // folded into 'lamps': red bulb
+  | 'greenGlow' // folded into 'lamps': green bulb
+  | 'blueGlow'; // folded into 'lamps': blue bulb
 
 export const TINTED: ReadonlySet<Role> = new Set<Role>(['paint', 'carPaint', 'plastic', 'glossyPlastic', 'cardboard', 'propBrick', 'glassTint', 'aluminium', 'fabric', 'corrugated', 'concreteProp', 'timber', 'slime']);
 
@@ -91,7 +103,7 @@ function lampsMaterial(): THREE.MeshStandardMaterial {
 export class MaterialLibrary {
   readonly roles: Record<Role, THREE.Material>;
   /** Architecture + ground. */
-  readonly arch: Record<'brick' | 'darkBrick' | 'plaster' | 'concrete' | 'asphalt' | 'sidewalk' | 'curb' | 'windowGlass' | 'windowFrame' | 'steelDark' | 'roofing' | 'awning' | 'shopGlass' | 'puddle' | 'paintLine' | 'lampGlow' | 'skylineWindows' | 'hazard' | 'craneYellow' | 'gravel' | 'metalLight' | 'metals' | 'water' | 'stone' | 'signalRed' | 'signalGreen' | 'lantern' | 'jackLantern' | 'deadGrass' | 'dirt', THREE.Material>;
+  readonly arch: Record<'brick' | 'darkBrick' | 'plaster' | 'concrete' | 'asphalt' | 'sidewalk' | 'curb' | 'windowGlass' | 'windowFrame' | 'steelDark' | 'roofing' | 'awning' | 'shopGlass' | 'puddle' | 'paintLine' | 'lampGlow' | 'skylineWindows' | 'hazard' | 'craneYellow' | 'gravel' | 'metalLight' | 'metals' | 'water' | 'stone' | 'signalRed' | 'signalGreen' | 'lantern' | 'jackLantern' | 'deadGrass' | 'dirt' | 'snowGround' | 'cobble' | 'rinkIce', THREE.Material>;
 
   /**
    * `quality: 'low'` folds every physical material (clearcoat / sheen lobes) into a standard
@@ -152,7 +164,24 @@ export class MaterialLibrary {
       pumpkinGlow: std({ color: 0x5a2800, emissive: 0xff7a14, emissiveIntensity: 1.8, roughness: 0.3 }),
       windowGlow: std({ color: 0x5a3810, emissive: 0xffa040, emissiveIntensity: 1.5, roughness: 0.3 }),
       witchGlow: std({ color: 0x2a1040, emissive: 0xa050ff, emissiveIntensity: 1.6, roughness: 0.3 }),
+      // Christmas Village kit.
+      snow: snowSurface(std({ color: 0xf2f6fb, ...tex(kit.plaster, 0.35), roughness: 0.82, metalness: 0, envMapIntensity: 0.9 })),
+      // A faint green self-lift: needles scatter light, so a bough's shaded underside stays a deep
+      // lit fir green under the blue-hour sky instead of dropping to near-black.
+      fir: std({ color: 0x2c4a34, ...tex(kit.cardboard, 1.4), roughness: 0.9, metalness: 0, envMapIntensity: 0.5, emissive: 0x10241a, emissiveIntensity: 1 }),
+      gold: std({ color: 0xe2b050, roughness: 0.28, metalness: 1, envMapIntensity: 1.3 }),
+      gingerbread: std({ color: 0xb8743a, ...tex(kit.concrete, 1.1), roughness: 0.78, metalness: 0, envMapIntensity: 0.6 }),
+      ice: phy({ color: 0xbfe6f2, roughness: 0.12, metalness: 0, transparent: true, opacity: 0.82, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.6, emissive: 0x16303a, emissiveIntensity: 1, depthWrite: true }),
+      festiveRed: phy({ color: 0xa8141c, roughness: 0.32, metalness: 0, clearcoat: 0.6, clearcoatRoughness: 0.2, envMapIntensity: 0.9 }),
+      fairyGlow: std({ color: 0x5a4a30, emissive: 0xffe0a0, emissiveIntensity: 1.8, roughness: 0.3 }),
+      starGlow: std({ color: 0x5a4210, emissive: 0xffd060, emissiveIntensity: 2.0, roughness: 0.3 }),
+      redGlow: std({ color: 0x400808, emissive: 0xff2a20, emissiveIntensity: 1.8, roughness: 0.3 }),
+      greenGlow: std({ color: 0x084010, emissive: 0x30ff60, emissiveIntensity: 1.8, roughness: 0.3 }),
+      blueGlow: std({ color: 0x081840, emissive: 0x4080ff, emissiveIntensity: 1.8, roughness: 0.3 }),
     };
+    // 'lamps' too: the Giant Tree's bulbs (fairy / red / green / blue / star glows fold into it) must
+    // dissolve with the canopy they hang in, not float in the hole it leaves.
+    for (const r of ['fir', 'snow', 'gold', 'festiveRed', 'ice', 'lamps'] as const) nearFade(this.roles[r]);
     for (const [name, m] of Object.entries(this.roles)) m.name = `MAT_${name}`;
 
     this.arch = {
@@ -187,6 +216,10 @@ export class MaterialLibrary {
       // Halloween landscape ground: withered grass and trodden earth (no asphalt on that map).
       deadGrass: std({ color: 0xb4ae86, ...tex(kit.concrete, 0.8), roughness: 1, metalness: 0 }),
       dirt: std({ color: 0xc2a688, ...tex(kit.concrete, 1.2), roughness: 1, metalness: 0 }),
+      // Christmas Village ground: fresh snow (drifts + glints), snow-dusted cobbles, the frozen pond.
+      snowGround: snowSurface(std({ color: 0xeef3fa, ...tex(kit.plaster, 0.5), roughness: 0.86, metalness: 0, envMapIntensity: 0.85 }), true),
+      cobble: snowSurface(std({ color: 0x8e8a86, ...tex(kit.sidewalk, 1.3), roughness: 0.72, metalness: 0 }), false, true),
+      rinkIce: phy({ color: 0x6f98b0, roughness: 0.08, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.5 }),
     };
     for (const [name, m] of Object.entries(this.arch)) m.name = `MAT_ARCH_${name}`;
 

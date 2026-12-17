@@ -63,7 +63,15 @@ await step(1 / 30);
 const d = await me();
 ok(d.dashTime > 0, `tapping DASH fires a dash (dashTime ${d.dashTime})`);
 await step(1.5);
-const horn = await p.$('#arena .emotes button[data-e="6"]');
+// 📯 lives in the emote fan (😀 next to DASH); it only stands on its own in the Halloween hunt.
+let horn = await p.$('#arena .emotes button.horn[data-e="6"]:not([hidden])');
+if (!horn) {
+  const emo = await p.$('#arena .emotes .emo');
+  ok(!!emo && ((await emo.boundingBox())?.width ?? 0) >= 44, 'emote button 😀 on screen and ≥ 44 px');
+  if (emo) await emo.tap();
+  horn = await p.waitForSelector('#arena .emotes .fan:not([hidden]) button[data-e="6"]', { timeout: 5000 }).catch(() => null);
+  await p.waitForTimeout(500); // the fan's pop-in (scale) animation settles before measuring
+}
 const hb = horn ? await horn.boundingBox() : null;
 ok(!!hb && hb.width >= 44 && hb.height >= 44 && hb.y + hb.height <= H, `horn 📯 on screen and ≥ 44 px (${JSON.stringify(hb)})`);
 const seq0 = (await me()).emoteSeq;
@@ -71,6 +79,7 @@ if (horn) await horn.tap();
 await step(1 / 30);
 const h = await me();
 ok(h.emote === 6 && h.emoteSeq === seq0 + 1, `tapping 📯 sends the horn emote (emote ${h.emote}, seq ${seq0}→${h.emoteSeq})`);
+ok(await p.evaluate(() => !document.querySelector('#arena .emotes .fan:not([hidden])')), 'the emote fan closes after sending');
 ok(errors.length === 0, `no page / console errors (SDK host blocked by the sandbox ignored) ${errors.slice(0, 3).join(' | ')}`);
 writeFileSync(`${out}/touch-${W}x${H}.json`, JSON.stringify({ base, before, held, moved, dashBox, hornBox: hb, under, errors }, null, 1));
 await browser.close();

@@ -191,3 +191,96 @@ export function interiorMapping(material: THREE.MeshStandardMaterial, room: Room
   material.needsUpdate = true;
   return material;
 }
+
+/**
+ * Snow (Christmas Village). World-space, texture-free on top of the PBR maps:
+ *  · soft blue-grey in hollows and on the shaded side of drifts, pure white on crests
+ *  · sparse view-dependent glints (ice crystals) that twinkle as the camera moves, faded out
+ *    beyond ~30 m so they never alias into noise on the far ground
+ *  · `ground`: broad drift undulation in the albedo (no flat white sheet)
+ *  · `cobble`: snow packed into the joints and drifted over in patches; bare, darker stone in
+ *    the worn middle of the lane
+ */
+export function snowSurface(material: THREE.Material, ground = false, cobble = false): THREE.Material {
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = 'varying vec3 vWPos;\nvarying vec3 vWNormal;\n' + shader.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n' + VERTEX_WORLD);
+    shader.fragmentShader =
+      'varying vec3 vWPos;\nvarying vec3 vWNormal;\nfloat sGlint = 0.0;\n' +
+      NOISE +
+      shader.fragmentShader
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+          {
+            vec3 p = vWPos;
+            float up = clamp(vWNormal.y, 0.0, 1.0);
+            ${
+              cobble
+                ? `
+            // Procedural setts (~30 × 24 cm, running bond): rounded stones, dark joints.
+            vec2 q = p.xz * vec2(3.3, 4.1);
+            float row = floor(q.y);
+            q.x += mod(row, 2.0) * 0.5;
+            vec2 sCell = floor(q);
+            vec2 f = fract(q) - 0.5;
+            float stone = 1.0 - smoothstep(0.05, 0.13, length(max(abs(f) - vec2(0.33, 0.3), 0.0)));
+            float sh = wHash(vec3(sCell, 1.7));
+            vec3 setts = mix(vec3(0.42, 0.4, 0.39), vec3(0.6, 0.56, 0.52), sh) * (0.85 + 0.3 * diffuseColor.g);
+            setts *= 0.86 + 0.14 * (1.0 - dot(f, f) * 2.0); // domed tops catch more light
+            diffuseColor.rgb = mix(vec3(0.2, 0.2, 0.22), setts, stone);
+            // Far away the sett grid would shimmer: settle to its average tone.
+            float farFade = smoothstep(16.0, 46.0, length(cameraPosition - p));
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.4, 0.39), farFade * 0.75);
+            stone = mix(stone, 0.8, farFade * 0.75);
+            float joint = 1.0 - stone;
+            float drift = smoothstep(0.5, 0.78, wFbm(p * vec3(0.18, 1.0, 0.18)));
+            float lane = 1.0 - smoothstep(0.0, 1.0, wFbm(p * 0.05 + 3.0));
+            float s = clamp(joint * 0.75 + drift * 0.8 - lane * 0.3, 0.0, 1.0) * up;
+            vec3 snowC = mix(vec3(0.8, 0.86, 0.95), vec3(0.96, 0.97, 1.0), wNoise(p * 2.0));
+            diffuseColor.rgb = mix(diffuseColor.rgb, snowC, s);`
+                : `
+            float macro = wFbm(p * ${ground ? '0.06' : '0.35'});
+            float fine = wNoise(p * 3.1);
+            vec3 hollow = vec3(0.8, 0.87, 0.97);
+            diffuseColor.rgb *= mix(hollow, vec3(1.0), clamp(macro * 1.25 - 0.1 + fine * 0.12 + up * 0.15, 0.0, 1.0));`
+            }
+            // Glints: one candidate crystal per 3 cm cell, lit when the view direction lines up.
+            vec3 cell = floor(p * 33.0);
+            float h = wHash(cell);
+            vec3 vdir = normalize(cameraPosition - p);
+            float face = wHash(cell + floor(vdir * 7.0) * 3.1);
+            sGlint = step(0.965, h) * step(0.82, face) * up * (1.0 - smoothstep(12.0, 30.0, length(cameraPosition - p)));
+          }`,
+        )
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vec3(0.9, 0.95, 1.0) * sGlint * 0.7;');
+  };
+  material.customProgramCacheKey = () => `snow-${ground ? 'g' : 'p'}${cobble ? 'c' : ''}`;
+  return material;
+}
+
+/**
+ * Near-camera dissolve shared by the Christmas canopy and snow roles: fragments closer to the
+ * camera than `NEAR_FADE.value` metres are screen-door discarded, so the Giant Tree's raised
+ * canopy tiers (not camera occluders) and roofs never wall off the view of a big machine. The
+ * Christmas FX layer drives the value from the camera height each frame (0 = off).
+ */
+export const NEAR_FADE = { value: 0 };
+
+export function nearFade(material: THREE.Material): THREE.Material {
+  const prev = material.onBeforeCompile;
+  material.onBeforeCompile = (shader, renderer) => {
+    prev?.call(material, shader, renderer);
+    shader.uniforms.uNearFade = NEAR_FADE;
+    shader.fragmentShader = 'uniform float uNearFade;\n' + shader.fragmentShader.replace(
+      '#include <clipping_planes_fragment>',
+      `#include <clipping_planes_fragment>
+      if (uNearFade > 0.0) {
+        float keep = smoothstep(uNearFade * 0.55, uNearFade, length(vViewPosition));
+        if (keep < 1.0 && fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) >= keep) discard;
+      }`,
+    );
+  };
+  const prevKey = material.customProgramCacheKey?.bind(material);
+  material.customProgramCacheKey = () => `${prevKey ? prevKey() : ''}|nearfade`;
+  return material;
+}

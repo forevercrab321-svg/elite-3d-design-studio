@@ -22,10 +22,16 @@ export const LAMP_COLOURS: Partial<Record<Role, [number, number, number]>> = {
   pumpkinGlow: [2.5, 1.05, 0.16],
   windowGlow: [2.1, 1.2, 0.42],
   witchGlow: [1.25, 0.5, 2.3],
+  // Christmas glows: warm-white fairy bulbs, the gold star, coloured string bulbs.
+  fairyGlow: [2.3, 1.75, 0.95],
+  starGlow: [2.8, 1.9, 0.5],
+  redGlow: [2.6, 0.22, 0.16],
+  greenGlow: [0.3, 2.2, 0.55],
+  blueGlow: [0.35, 0.8, 2.8],
 };
 
 /** Roles whose texture follows metre-scale box projection. */
-export const PROJECTED: ReadonlySet<Role> = new Set<Role>(['paint', 'cardboard', 'propBrick', 'corrugated', 'roofMetal', 'concreteProp', 'timber', 'stone', 'straw', 'shingle']);
+export const PROJECTED: ReadonlySet<Role> = new Set<Role>(['paint', 'cardboard', 'propBrick', 'corrugated', 'roofMetal', 'concreteProp', 'timber', 'stone', 'straw', 'shingle', 'gingerbread', 'fir', 'snow']);
 
 export class Builder {
   private readonly parts = new Map<Role, THREE.BufferGeometry[]>();

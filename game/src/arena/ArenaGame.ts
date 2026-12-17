@@ -22,14 +22,18 @@ import type { Cluster } from '../world/scrapCity';
 import type { ObjectTypeId } from '../config/objects';
 import { ArenaBot } from './ArenaBot';
 import { botSkill } from './progress';
+import { shownName } from './autoName';
 import { EMOTES, GooglyEyes, HORN, killQuip } from './comedy';
 import { hatById, hornById, skinById, type HornSound } from '../config/cosmetics';
 import { Hat } from '../entities/Hat';
+import { BodyKit } from '../entities/BodyKit';
 import type { GameEvent } from '../game/Game';
 import { MassLedger } from './massLedger';
 import { Hunt } from './hunt';
 import type { HalloweenFx } from '../world/halloweenFx';
 import { isHalloween } from '../config/halloween';
+import { FESTIVE_HAT, festiveMap } from '../config/christmas';
+import { Sleigh } from './sleigh';
 
 /**
  * ARENA — up to four machines in one city. The world is identical on every client (same
@@ -61,7 +65,10 @@ export interface Actor {
   kind: ActorKind;
   /** Simulated on this client (its own machine, or AI rivals on the host). */
   owned: boolean;
+  /** The name shown on this client (feeds, tags, board): autoName.shownName of the roster name. */
   name: string;
+  /** The roster's own name, as the host announced it (standings go out with this one). */
+  wireName: string;
   vehicle: VehicleDef;
   model: PlayerModel;
   ring: THREE.Mesh;
@@ -121,6 +128,8 @@ export interface Actor {
   deathMass: number;
   /** Roof decoration (cosmetic), or null. */
   hat: Hat | null;
+  /** Body kit of the equipped skin (looks only). */
+  kit: BodyKit | null;
 }
 
 export interface EatenEvent {
@@ -186,6 +195,8 @@ export class ArenaGame {
   readonly ledger = new MassLedger();
   /** Halloween map: the second-half hunt (null on every other map). */
   hunt: Hunt | null = null;
+  /** Christmas map: Santa's sleigh and its gift airdrop (null on every other map). */
+  sleigh: Sleigh | null = null;
   /** Halloween map: moon, bats, wisps, mist, summoning circle and the hunt's event effects. */
   atmosphere: HalloweenFx | null = null;
   onEvent: ((e: GameEvent | FeelEvent) => void) | null = null;
@@ -210,8 +221,12 @@ export class ArenaGame {
   private spectate = 0;
   /** Where each object started (refill puts it back there) and which ones may refill. */
   private readonly homes: { x: number; y: number; z: number; yaw: number }[] = [];
-  /** Camera yaw and stick direction latched when the touch joystick was pushed. */
-  private stickLatch: { yaw: number } | null = null;
+  /**
+   * Touch joystick frame: the camera yaw the stick is read against, latched while a direction is
+   * held (so the camera swinging behind the machine never rotates the held direction), plus the
+   * last thumb angle and a smoothed thumb turn speed (a deliberate swing re-reads the screen).
+   */
+  private stickLatch: { yaw: number; ang: number; w: number } | null = null;
   private readonly refillable = new Set<number>();
   private readonly absorbedAt = new Map<number, number>();
 
@@ -267,6 +282,7 @@ export class ArenaGame {
       this.hunt = new Hunt(this);
       this.hunt.initEgg();
     }
+    if (festiveMap(city.id)) this.sleigh = new Sleigh(this);
     this.world.applyEligibility(this.local?.power ?? diameterForMass(growthConfig.startMass));
     const me = this.local ?? this.actors[0];
     if (me) this.rig.snap(me.x, me.z, me.heading, me.diameter);
@@ -295,7 +311,8 @@ export class ArenaGame {
       slot: r.slot,
       kind,
       owned: kind === 'local' || (kind === 'bot' && this.isHost()),
-      name: r.name,
+      name: shownName(r.name, r.id),
+      wireName: r.name,
       vehicle,
       model,
       ring,
@@ -327,7 +344,9 @@ export class ArenaGame {
       ringMat,
       eyes: new GooglyEyes(model.root),
       horn: hornById(r.horn).id,
-      hat: hatById(r.hat).id === 'none' ? null : new Hat(model.root, hatById(r.hat).id),
+      // Christmas map: every machine wears the Santa hat (shop hats come back on the other maps).
+      hat: festiveMap(this.city.id) ? new Hat(model.root, FESTIVE_HAT) : hatById(r.hat).id === 'none' ? null : new Hat(model.root, hatById(r.hat).id),
+      kit: skinById(r.skin).kit ? new BodyKit(model.root, skinById(r.skin).kit!) : null,
       jolt: 0,
       say: '',
       sayUntil: 0,
@@ -441,7 +460,11 @@ export class ArenaGame {
     this.world.refreshGrid();
     // Chase camera only while the local machine is being driven from the keyboard (not while spectating).
     this.rig.chase = !!intents.tank && !!this.local?.alive && playing;
+    // Touch play (the stick flag is only reported by real input, not the autopilot): spring camera.
+    this.rig.touch = intents.stick !== undefined && !intents.tank && !!this.local?.alive && playing;
+    this.rig.stickHeld = this.rig.touch && !!intents.stick;
     if (!this.local?.alive || !intents.stick) this.stickLatch = null;
+    this.input.setActive(playing && !!this.local?.alive);
     for (const a of this.actors) {
       if (a.kind === 'remote' || (a.kind === 'bot' && !a.owned)) {
         this.followNetwork(a, dt);
@@ -458,21 +481,32 @@ export class ArenaGame {
           // Camera-relative joystick intents → world direction. While the stick is held its frame is
           // latched: the camera swinging behind the machine must not rotate the direction being held
           // (that feedback made the machine circle). The latch takes the camera's yaw on a fresh push
-          // or a camera orbit, and eases over to it only while the stick points up the screen, where
-          // camera, heading and target all converge on the same direction.
+          // or a camera orbit; it eases over to it while the stick points up the screen (camera,
+          // heading and target all converge there), and a deliberate thumb swing re-reads the
+          // screen: after holding "right" while the camera swung round, swinging the thumb "up"
+          // means up on the screen as it is now, not up on the screen as it was.
           let yaw = this.rig.controlYaw;
-          const held = Math.hypot(intents.forward, intents.right) > 0.2;
+          const held = Math.hypot(intents.forward, intents.right) > 0.01; // Input applies the dead zone
           if (intents.stick && held) {
-            if (!this.stickLatch || this.rig.sinceDrag < 0.1) this.stickLatch = { yaw };
-            else if (Math.abs(Math.atan2(intents.right, intents.forward)) < 0.5) {
-              const d = Math.atan2(Math.sin(yaw - this.stickLatch.yaw), Math.cos(yaw - this.stickLatch.yaw));
-              this.stickLatch.yaw += d * Math.min(1, MC.stickRelatchRate * dt);
+            const ang = Math.atan2(intents.right, intents.forward);
+            const lat = this.stickLatch;
+            if (!lat || this.rig.sinceDrag < 0.1) this.stickLatch = { yaw, ang, w: 0 };
+            else {
+              // Only a clearly deflected thumb can swing: near the centre a 1–2 px tremble swings the
+              // angle a lot, and re-latching on that would let the camera spring drag the frame round.
+              const deflected = Math.hypot(intents.forward, intents.right) > MC.stickFlickMinOutput;
+              const swept = deflected ? Math.abs(Math.atan2(Math.sin(ang - lat.ang), Math.cos(ang - lat.ang))) : 0;
+              lat.ang = ang;
+              lat.w += (swept / dt - lat.w) * Math.min(1, 20 * dt);
+              let k = Math.abs(ang) < 0.5 ? Math.min(1, MC.stickRelatchRate * dt) : 0;
+              if (lat.w > MC.stickFlickSpeed) k = Math.max(k, Math.min(1, swept / MC.stickRelatchAngle));
+              lat.yaw += Math.atan2(Math.sin(yaw - lat.yaw), Math.cos(yaw - lat.yaw)) * k;
             }
-            yaw = this.stickLatch.yaw;
+            yaw = this.stickLatch!.yaw;
           } else this.stickLatch = null;
           const sy = Math.sin(yaw);
           const cy = Math.cos(yaw);
-          this.moveActor(a, dt, -sy * intents.forward + cy * intents.right, -cy * intents.forward - sy * intents.right, intents.dash);
+          this.moveActor(a, dt, -sy * intents.forward + cy * intents.right, -cy * intents.forward - sy * intents.right, intents.dash, !!intents.stick);
         }
       } else if (a.bot) {
         const i = a.bot.intents(this, a);
@@ -486,6 +520,7 @@ export class ArenaGame {
       if (this.time > a.comboUntil) a.combo = 0;
     }
     this.bumpActors();
+    if (playing) this.sleigh?.update(this.isHost());
     this.updatePulls(dt);
     const landed = this.world.updateFalling(dt);
     const seen = landed.length ? this.cameraTarget() : null;
@@ -513,7 +548,9 @@ export class ArenaGame {
       a.model.update(vdt, a.diameter, a.speed, a.heading, a.x, a.z, a.turnVelocity * Math.min(1, Math.abs(a.speed) / top), this.city.groundHeight(a.x, a.z));
       a.eyes.place(a.tier);
       a.eyes.update(vdt, a.speed, a.heading, a.diameter, a.jolt);
-      a.hat?.place(a.tier);
+      a.kit?.place(a.tier);
+      a.kit?.update(vdt);
+      a.hat?.place(a.tier, a.kit?.lift ?? 0);
       a.hat?.update(vdt, a.speed, a.jolt);
       a.jolt = Math.max(0, a.jolt - dt * 3);
       if (this.matchTime < a.stunUntil) this.sayFor(a, '💫', 0.2);
@@ -530,6 +567,7 @@ export class ArenaGame {
       }
     }
     this.hunt?.present(vdt);
+    this.sleigh?.present(vdt);
     this.atmosphere?.update(vdt, this.time, this.camera);
     const focus = this.cameraTarget();
     if (focus) {
@@ -541,6 +579,14 @@ export class ArenaGame {
       if (fp) this.rig.updateFirstPerson(vdt, focus.x, this.city.groundHeight(focus.x, focus.z), focus.z, focus.heading, Math.abs(focus.speed) / this.topSpeed(focus), focus.diameter, focus.dashTime > 0);
       else this.rig.update(vdt, focus.x, focus.z, focus.heading, Math.abs(focus.speed) / this.topSpeed(focus), focus.diameter);
       this.effects.applyCamera(this.camera, this.rig.distance, fp);
+      // A much bigger rival driving through the camera would fill the screen with the inside of its
+      // body (a frame of solid paint): hide any other machine while the camera is within its hull.
+      const cam = this.camera.position;
+      for (const a of this.actors) {
+        if (a === focus || !a.model.root.visible) continue;
+        const ground = this.city.groundHeight(a.x, a.z);
+        if (Math.hypot(cam.x - a.x, cam.z - a.z) < a.diameter * 0.66 && cam.y < ground + a.diameter * 1.35) a.model.root.visible = false;
+      }
     }
     this.updateSun();
     if (this.local) {
@@ -581,6 +627,7 @@ export class ArenaGame {
   private updateDash(a: Actor, dt: number, dash: boolean, stunned: boolean): void {
     const cooling = a.dashCooldown > 0;
     a.dashCooldown = Math.max(0, a.dashCooldown - dt);
+    if (a.kind === 'local') this.input.setDashCharge(1 - a.dashCooldown / (MC.dash.cooldown * a.vehicle.dashCooldown));
     if (cooling && a.dashCooldown <= 0 && a.kind === 'local') {
       a.model.blink(); // feel: dash is ready again
       this.onEvent?.({ kind: 'dashReady' });
@@ -636,11 +683,25 @@ export class ArenaGame {
     a.z = r.z;
   }
 
-  private moveActor(a: Actor, dt: number, wx: number, wz: number, dash: boolean): void {
+  /**
+   * Drive towards a world direction (joystick, AI, autopilot). The heading turns at up to the turn
+   * rate and lands exactly on the target (time-optimal, no overshoot, no wobble). `fine`: a human
+   * thumb — a light touch near the stick centre turns proportionally slower, so a resting or
+   * barely-moved thumb never snaps the machine round.
+   */
+  private moveActor(a: Actor, dt: number, wx: number, wz: number, dash: boolean, fine = false): void {
     const massLog = Math.log(a.mass / growthConfig.startMass);
     const top = this.topSpeed(a);
     const accel = (top / (MC.accelSeconds * (1 + MC.accelMassDrag * massLog))) * a.vehicle.accel;
-    const turnRate = (MC.baseTurnRate / (1 + MC.turnMassDrag * massLog)) * a.vehicle.turn;
+    let turnRate = (MC.baseTurnRate / (1 + MC.turnMassDrag * massLog)) * a.vehicle.turn;
+    // A light thumb also gets a small heading tolerance (fading out by fineTurn): a 1–2 px tremble near
+    // the stick centre swings the direction several degrees, and chasing it reads as wobble.
+    let tol = 0;
+    if (fine) {
+      const m = Math.hypot(wx, wz);
+      turnRate *= THREE.MathUtils.clamp(m / MC.stick.fineTurn, 0.3, 1);
+      tol = MC.stick.fineTolerance * Math.max(0, 1 - m / MC.stick.fineTurn);
+    }
     const stunned = this.matchTime < a.stunUntil;
     let mag = stunned ? 0 : Math.min(1, Math.hypot(wx, wz));
     this.updateDash(a, dt, dash, stunned);
@@ -652,7 +713,7 @@ export class ArenaGame {
       wz /= mag;
       const want = Math.atan2(-wx, -wz);
       const diff = Math.atan2(Math.sin(want - a.heading), Math.cos(want - a.heading));
-      turn = THREE.MathUtils.clamp(diff, -turnRate * dt, turnRate * dt);
+      turn = Math.abs(diff) <= tol ? 0 : THREE.MathUtils.clamp(diff, -turnRate * dt, turnRate * dt);
       a.heading += turn;
       targetSpeed = mag * top * THREE.MathUtils.clamp(Math.cos(diff), 0.25, 1);
     } else mag = 0;
@@ -1281,7 +1342,7 @@ export class ArenaGame {
   // ── Results ────────────────────────────────────────────────────────────────
   standings(): Standing[] {
     if (this.hunt) return this.huntStandings(this.hunt);
-    const list = this.actors.map((a) => ({ id: a.id, name: a.name, slot: a.slot, mass: a.mass, kills: a.kills, deaths: a.deaths, objects: a.objects, alive: !a.eliminated, eliminatedAt: a.eliminatedAt, rank: 0 }));
+    const list = this.actors.map((a) => ({ id: a.id, name: a.wireName, slot: a.slot, mass: a.mass, kills: a.kills, deaths: a.deaths, objects: a.objects, alive: !a.eliminated, eliminatedAt: a.eliminatedAt, rank: 0 }));
     list.sort((p, q) => (p.alive !== q.alive ? (p.alive ? -1 : 1) : p.alive ? q.mass - p.mass : q.eliminatedAt - p.eliminatedAt));
     list.forEach((s, i) => (s.rank = i + 1));
     return list.map(({ eliminatedAt: _e, ...s }) => s);
@@ -1292,7 +1353,7 @@ export class ArenaGame {
    * below everyone still running, the later catch higher; players who left rank last.
    */
   private huntStandings(h: Hunt): Standing[] {
-    const list = this.actors.map((a) => ({ id: a.id, name: a.name, slot: a.slot, mass: h.scoreOf(a), kills: a.kills, deaths: a.deaths, objects: a.objects, alive: !h.caught.has(a.id) && !a.left, caughtAt: h.caught.get(a.id) ?? (a.left ? -1 : Infinity), rank: 0 }));
+    const list = this.actors.map((a) => ({ id: a.id, name: a.wireName, slot: a.slot, mass: h.scoreOf(a), kills: a.kills, deaths: a.deaths, objects: a.objects, alive: !h.caught.has(a.id) && !a.left, caughtAt: h.caught.get(a.id) ?? (a.left ? -1 : Infinity), rank: 0 }));
     list.sort((p, q) => (p.alive !== q.alive ? (p.alive ? -1 : 1) : p.alive ? q.mass - p.mass : q.caughtAt - p.caughtAt));
     list.forEach((s, i) => (s.rank = i + 1));
     return list.map(({ caughtAt: _c, ...s }) => s);
@@ -1368,6 +1429,22 @@ export class ArenaGame {
     const h = this.city.fxHints;
     const lanterns = h?.lanterns.length ? h.lanterns : this.world.objects.filter((o) => /LANTERN/.test(o.typeId)).map((o) => ({ x: o.x, y: o.baseY, z: o.z }));
     if (lanterns.length) fx.setLanterns(lanterns.slice(0, 64));
+    if (lanterns.length && fx.watchLanterns) {
+      // Each lantern point → the prop standing on it, so light hung off a lamp goes out when it is eaten.
+      const lampObjs = lanterns.slice(0, 64).map((p) => {
+        let best: (typeof this.world.objects)[number] | null = null;
+        let bd = 2.5;
+        for (const o of this.world.objects) {
+          const d = Math.hypot(o.x - p.x, o.z - p.z);
+          if (d < bd && /LAMP|LANTERN/.test(o.typeId)) [best, bd] = [o, d];
+        }
+        return best;
+      });
+      fx.watchLanterns((i) => {
+        const o = lampObjs[i];
+        return !o || (o.state === 'idle' && !o.falling);
+      });
+    }
     const roosts = h?.roosts.length ? h.roosts : this.world.objects.filter((o) => o.def.objectClass >= 7).map((o) => ({ x: o.x, z: o.z, h: o.def.size[1] }));
     if (roosts.length) fx.setRoosts(roosts.slice(0, 16));
     if (h?.graveyard) fx.setGraveyard(h.graveyard);
@@ -1375,11 +1452,13 @@ export class ArenaGame {
   }
 
   dispose(): void {
+    this.input.setActive(false);
     if (this.atmosphere) {
       this.scene.remove(this.atmosphere.root);
       this.atmosphere.dispose();
     }
     this.hunt?.dispose();
+    this.sleigh?.dispose();
     this.hud.dispose();
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh;

@@ -78,15 +78,26 @@ export type HunterKind = 'shock' | 'cannibal' | 'motel';
  * real people and third-party characters. Flip `PORTAL_REAL_NAMES` to show the names there too.
  */
 export const PORTAL_REAL_NAMES = false;
+/**
+ * Our own site: the Creative Director keeps the real names (2026-10-26; risk noted: one name is a real
+ * living person and two are third-party film characters, a takedown / defamation risk once the
+ * Halloween promotion brings traffic). Flip to false to show the neutral nicknames on the site too.
+ */
+export const SITE_REAL_NAMES = true;
 
 /**
  * Vite replaces `import.meta.env.VITE_PORTAL_BUILD` at build time, so in a portal build `REAL` is
  * the constant `false` and the real names are dropped from the bundle (platform review greps it).
- * Node tools that import this file have no `import.meta.env`: they get the real names.
+ * Node tools that import this file have no `import.meta.env`: they follow SITE_REAL_NAMES.
  */
 // `?.` keeps Node (no import.meta.env) working; Vite still folds the whole expression.
 const PORTAL: boolean = import.meta.env?.VITE_PORTAL_BUILD === '1';
-const REAL = !PORTAL || PORTAL_REAL_NAMES;
+const REAL = PORTAL ? PORTAL_REAL_NAMES : SITE_REAL_NAMES;
+/**
+ * The iOS / Android app build (VITE_PORTAL=native) shows gentler names again (store age rating;
+ * design 2026-11-05 §E8): no "Cannibal", "Psycho" or shock-therapy wording in the bundle.
+ */
+const NATIVE: boolean = import.meta.env?.VITE_PORTAL === 'native';
 
 export interface HunterDef {
   kind: HunterKind;
@@ -99,9 +110,15 @@ export interface HunterDef {
 }
 
 export const HUNTERS: readonly HunterDef[] = [
-  { kind: 'shock', name: REAL ? 'Yang Yongxin' : 'The Net-Addiction Shock Doctor', nameZh: REAL ? '杨永信' : '戒网瘾电击院长', catchLine: 'zapped', catchLineZh: '电晕了' },
-  { kind: 'cannibal', name: REAL ? 'Hannibal' : 'Dr. Cannibal', nameZh: REAL ? '汉尼拔' : '食人魔医生', catchLine: 'had for dinner', catchLineZh: '当成了晚餐' },
-  { kind: 'motel', name: REAL ? 'Norman Bates' : 'The Psycho Motel Keeper', nameZh: REAL ? '诺曼·贝茨' : '惊魂旅馆老板', catchLine: 'checked in', catchLineZh: '请进了旅馆' },
+  NATIVE
+    ? { kind: 'shock', name: 'Dr. Zap', nameZh: '电击博士', catchLine: 'zapped', catchLineZh: '电晕了' }
+    : { kind: 'shock', name: REAL ? 'Yang Yongxin' : 'The Net-Addiction Shock Doctor', nameZh: REAL ? '杨永信' : '戒网瘾电击院长', catchLine: 'zapped', catchLineZh: '电晕了' },
+  NATIVE
+    ? { kind: 'cannibal', name: 'The Midnight Chef', nameZh: '午夜厨师', catchLine: 'cooked', catchLineZh: '下了锅' }
+    : { kind: 'cannibal', name: REAL ? 'Hannibal' : 'Dr. Cannibal', nameZh: REAL ? '汉尼拔' : '食人魔医生', catchLine: 'had for dinner', catchLineZh: '当成了晚餐' },
+  NATIVE
+    ? { kind: 'motel', name: 'The Motel Keeper', nameZh: '旅馆老板', catchLine: 'checked in', catchLineZh: '请进了旅馆' }
+    : { kind: 'motel', name: REAL ? 'Norman Bates' : 'The Psycho Motel Keeper', nameZh: REAL ? '诺曼·贝茨' : '惊魂旅馆老板', catchLine: 'checked in', catchLineZh: '请进了旅馆' },
 ];
 
 /** Display name of a villain for this build ([zh, en]). */

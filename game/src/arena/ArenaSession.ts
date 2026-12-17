@@ -8,6 +8,7 @@ import { L } from '../i18n';
 import { CITIES, cityById } from '../world/cities';
 import type { ArenaGame, EatenEvent, RosterEntry, Standing, WireState } from './ArenaGame';
 import { cleanName } from './nameFilter';
+import { AI_NAMES, rememberAccount } from './autoName';
 
 /**
  * Lobby, match flow and host authority on top of a Net.
@@ -46,6 +47,8 @@ export interface MatchState {
   wu?: boolean;
   /** Names of the friends whose arrival ended a warm-up (announced when the real match starts). */
   wj?: string;
+  /** Their peer ids, in the same order (the native apps show each one's generated name). */
+  wi?: string[];
   /** Host term: the server lease term, or +1 per client-side takeover. Higher wins a conflict. */
   hg?: number;
   /** When the host's page opened the room (ms): the older page wins a tie between equal terms. */
@@ -62,6 +65,10 @@ export interface MatchState {
   hc?: number[][];
   /** Halloween map: Egg Valley woken by [slot, match time]. */
   eg?: number[];
+  /** Christmas map: Santa's current pass [n, t0, ax, az, bx, bz] (arena/sleigh.ts). */
+  xp?: number[];
+  /** Christmas map: gifts [id, kind, x, z, tRelease, eater slot (−1 none, −2 faded), tEaten, gain]. */
+  xg?: number[][];
 }
 
 export interface LobbyPlayer {
@@ -84,7 +91,6 @@ export interface SessionHooks {
   changed(): void;
 }
 
-const BOT_NAMES = ['Rustbucket', 'Magna', 'Gearjaw', 'Scrapper', 'Hoover-9', 'Chomp'];
 
 export class ArenaSession {
   match: MatchState;
@@ -369,14 +375,14 @@ export class ArenaSession {
     this.launch();
   }
 
-  private launch(joined?: string): void {
+  private launch(joined?: LobbyPlayer[]): void {
     // Drop the finished round first: host duties must never run the new epoch on the old game.
     if (this.game) this.endGame();
     const players = this.lobbyPlayers();
     const warmup = this.warmupReady();
     const roster: RosterEntry[] = players.map((p, i) => ({ id: p.id, slot: i, kind: 'player', name: p.name, vehicle: p.vehicle, skin: p.skin, horn: p.horn, hat: p.hat }));
     if (this.bots || warmup) {
-      const seedNames = [...BOT_NAMES];
+      const seedNames = [...AI_NAMES];
       for (let slot = roster.length; slot < maxPlayersFor(this.city); slot++) {
         const name = seedNames.splice(Math.floor(Math.random() * seedNames.length), 1)[0];
         // Rivals show off a random shop skin and horn half of the time.
@@ -387,7 +393,7 @@ export class ArenaSession {
         roster.push({ id: `bot-${slot}`, slot, kind: 'bot', name, vehicle: VEHICLE_ORDER[(slot + 1) % VEHICLE_ORDER.length], skin, horn, hat });
       }
     }
-    this.match = { ep: this.match.ep + 1, ph: 'countdown', host: this.net.selfId() ?? '', city: this.city, seed: Math.floor(Math.random() * 1e9), bots: this.bots, roster, t: 0, wu: warmup || undefined, wj: joined, hg: this.term(), sn: this.since };
+    this.match = { ep: this.match.ep + 1, ph: 'countdown', host: this.net.selfId() ?? '', city: this.city, seed: Math.floor(Math.random() * 1e9), bots: this.bots, roster, t: 0, wu: warmup || undefined, wj: joined?.map((p) => p.name).join(L('、', ', ')), wi: joined?.map((p) => p.id), hg: this.term(), sn: this.since };
     this.net.emit('match', this.match);
   }
 
@@ -398,7 +404,7 @@ export class ArenaSession {
     const inRound = new Set(m.roster.map((r) => r.id));
     const newcomers = this.lobbyPlayers().filter((p) => !inRound.has(p.id));
     if (!newcomers.length) return false;
-    this.launch(newcomers.map((p) => p.name).join(L('、', ', ')));
+    this.launch(newcomers);
     this.hooks.changed();
     return true;
   }
@@ -406,7 +412,7 @@ export class ArenaSession {
   /** Host: back to the lobby (from results, or to abort). */
   toLobby(): void {
     if (!this.isHost()) return;
-    this.match = { ...this.match, ep: this.match.ep + 1, ph: 'lobby', roster: [], t: 0, standings: undefined, city: this.city, bots: this.bots, wu: undefined, wj: undefined, ev: undefined, mc: undefined, hk: undefined, hs: undefined, hc: undefined, eg: undefined };
+    this.match = { ...this.match, ep: this.match.ep + 1, ph: 'lobby', roster: [], t: 0, standings: undefined, city: this.city, bots: this.bots, wu: undefined, wj: undefined, wi: undefined, ev: undefined, mc: undefined, hk: undefined, hs: undefined, hc: undefined, eg: undefined, xp: undefined, xg: undefined };
     this.net.emit('match', this.match);
   }
 
@@ -424,6 +430,8 @@ export class ArenaSession {
   }
 
   update(dt: number): void {
+    // Account ids of the peers (seed their generated names in the native apps, autoName.shownName).
+    for (const p of this.net.peers()) if (p.by) rememberAccount(p.id, p.by);
     const me = this.net.selfId();
     // The client election picks this page and the lease holder (if any) has left: claim the server
     // lease (granted only when it is free or expired).
@@ -532,6 +540,14 @@ export class ArenaSession {
         this.admitLateJoiners(g);
       }
     }
+    // Christmas map: a new pass, a gift released or eaten goes out at once (the beacon repeats it).
+    if (m.ph === 'playing' && g?.sleigh?.dirty) {
+      this.writeSleigh(g.sleigh, m);
+      m.t = g.matchTime;
+      // Without the absorbed bitset / recent eats: those are stale between beacons, and a guest
+      // would re-hide objects that were refilled since the last one.
+      this.net.emit('match', { ...m, abs: undefined, ev: undefined });
+    }
     if (m.ph === 'countdown' && g) {
       if (g.countdown <= 0) this.setPhase('playing');
     } else if (m.ph === 'playing' && g && g.hunt) {
@@ -571,6 +587,7 @@ export class ArenaSession {
       this.recentEaten = this.recentEaten.filter((e) => e.at > now - A.eatenReplaySeconds);
       m.ev = playing && this.recentEaten.length ? this.recentEaten.map((e) => e.row) : undefined;
       m.mc = playing ? g.ledger.toWire((id) => this.slotOf(id)) : undefined;
+      if (playing && g.sleigh) this.writeSleigh(g.sleigh, m);
       this.net.emit('match', m);
     }
   }
@@ -627,6 +644,14 @@ export class ArenaSession {
       this.setPhase('results');
       this.resultsTimer = 0;
     }
+  }
+
+  /** Host: the airdrop's pass and gifts into the match message (in place). */
+  private writeSleigh(sl: NonNullable<ArenaGame['sleigh']>, m: MatchState): void {
+    sl.dirty = false;
+    const w = sl.wire((id) => this.slotOf(id));
+    m.xp = w.xp;
+    m.xg = w.xg.length ? w.xg : undefined;
   }
 
   private setPhase(ph: MatchPhase): void {
@@ -700,6 +725,7 @@ export class ArenaSession {
       if (m.ph === 'playing' && !this.isHost() && Math.abs(g.matchTime - m.t) > 0.35) g.matchTime = m.t;
       if (m.ph === 'playing' && from !== me && typeof m.abs === 'string' && m.abs.length < 8000) g.syncAbsorbed(m.abs);
       if (g.hunt && m.ph !== 'countdown' && from !== me) this.applyHunt(g.hunt, m);
+      if (g.sleigh && m.ph === 'playing' && from !== me) g.sleigh.applyWire(m.xp, m.xg ?? [], (slot) => this.idOf(slot));
       if (m.ph === 'playing' && from !== me) {
         g.ledger.fromWire(m.mc, (slot) => this.idOf(slot));
         if (Array.isArray(m.ev)) for (const row of m.ev.slice(0, 32)) if (Array.isArray(row)) this.applyEatenRow(row);

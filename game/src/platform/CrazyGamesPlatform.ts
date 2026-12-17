@@ -130,6 +130,8 @@ export class CrazyGamesPlatform implements Platform {
   private loadingStopped = false;
   /** Last room state sent to the SDK ('' = none): reportRoom forwards changes only. */
   private roomKey = '';
+  /** Last instant-multiplayer answer (logged on change only; the room browser polls it). */
+  private lastInstant: boolean | null = null;
   /** Room whose invite link has been built already. */
   private invitedFor = '';
 
@@ -232,8 +234,42 @@ export class CrazyGamesPlatform implements Platform {
     }
   }
 
+  /**
+   * On CrazyGames every launch goes straight into a new private room (AI fills the seats, the site's
+   * own Invite button brings friends): their instant-multiplayer QA expects a room, not a browser, and
+   * its flag could not be relied on in the room browser (rev 14–15 still stopped there).
+   */
+  readonly directToRoom = true;
+
+  /**
+   * CrazyGames instant multiplayer (a "play with friends" launch): skip the room browser and go
+   * straight into a new room. The SDK flag is the source of truth; the QA tool's "Reload with Instant
+   * Multiplayer" also puts instantJoin=true on the URL, which counts too in case the flag lags.
+   */
   instantMultiplayer(): boolean {
-    return !!this.sdk?.game.isInstantMultiplayer;
+    const game = this.sdk?.game as (CgSdk['game'] & { isInstantJoin?: boolean }) | undefined;
+    const flag = game?.isInstantMultiplayer ?? game?.isInstantJoin;
+    let url = false;
+    try {
+      for (const q of [location.search, location.hash.replace(/^#/, '?'), document.referrer.split('?')[1] ?? '']) {
+        const p = new URLSearchParams(q);
+        if (['instantJoin', 'instantMultiplayer', 'isInstantMultiplayer'].some((k) => p.get(k) === 'true')) url = true;
+      }
+    } catch {
+      /* no URL access in some frames */
+    }
+    let sdkOn = !!flag;
+    if (typeof flag === 'function') {
+      try {
+        sdkOn = !!(flag as () => boolean).call(this.sdk!.game);
+      } catch {
+        sdkOn = false;
+      }
+    }
+    const on = sdkOn || url;
+    if (on !== this.lastInstant) console.info(`[cg] instantMultiplayer sdk=${String(flag)} url=${url} -> ${on}`);
+    this.lastInstant = on;
+    return on;
   }
 
   async playerName(): Promise<string | null> {

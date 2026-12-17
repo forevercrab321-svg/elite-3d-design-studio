@@ -15,6 +15,12 @@ import type { Actor, ArenaGame } from './ArenaGame';
 export class ArenaBot {
   private target: WorldObject | null = null;
   private prey: Actor | null = null;
+  /** Christmas map: a gift from Santa's sleigh worth racing for (arena/sleigh.ts). */
+  private gift: { x: number; z: number; id: number } | null = null;
+  private giftSince = 0;
+  private giftCheckAt = 0;
+  private giftLastDist = Infinity;
+  private readonly giftBlacklist = new Map<number, number>();
   private threat: Actor | null = null;
   private thinkAt = 0;
   private checkAt = 0;
@@ -51,6 +57,20 @@ export class ArenaBot {
       dx = this.prey.x - me.x;
       dz = this.prey.z - me.z;
       dash = Math.hypot(dx, dz) < 6 + me.diameter * 2 && t > this.nextDash;
+    } else if (this.gift && game.sleigh?.open(this.gift.id)) {
+      dx = this.gift.x - me.x;
+      dz = this.gift.z - me.z;
+      const dist = Math.hypot(dx, dz);
+      // Same no-progress rule as objects: stuck (or chasing too long) → leave that gift for a while.
+      if (t >= this.giftCheckAt) {
+        if ((this.giftLastDist !== Infinity && this.giftLastDist - dist < 0.08 * Math.max(1, me.diameter)) || t - this.giftSince > 12) {
+          this.giftBlacklist.set(this.gift.id, t + 6);
+          this.gift = null;
+        }
+        this.giftLastDist = dist;
+        this.giftCheckAt = t + 0.8;
+      }
+      dash = dist > 5 + me.diameter * 2 && t > this.nextDash;
     } else if (this.target) {
       dx = this.target.x - me.x;
       dz = this.target.z - me.z;
@@ -132,6 +152,13 @@ export class ArenaBot {
       this.lastDist = Infinity;
       this.checkAt = game.time + 0.8;
     }
+    const gift = game.sleigh?.botGift(me, (id) => (this.giftBlacklist.get(id) ?? 0) > game.time) ?? null;
+    if (gift?.id !== this.gift?.id) {
+      this.giftSince = game.time;
+      this.giftLastDist = Infinity;
+      this.giftCheckAt = game.time + 0.8;
+    }
+    this.gift = gift;
   }
 
   /**

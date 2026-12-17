@@ -18,6 +18,14 @@ export class CameraRig {
   mode: CameraMode = 'third';
   /** Keyboard driving: swing back behind the machine quickly, even when slow or turning on the spot. */
   chase = false;
+  /**
+   * Touch joystick play: the yaw follows the heading on a critically damped spring (eases in and
+   * out, never overshoots), fully while the stick is held, scaled by speed while it is released.
+   */
+  touch = false;
+  stickHeld = false;
+  /** Yaw rate of the touch spring (rad/s). */
+  private yawVel = 0;
   /** First person: look-around offsets from a drag (radians), eased back to straight ahead. */
   private lookYaw = 0;
   private lookPitch = 0;
@@ -51,19 +59,32 @@ export class CameraRig {
     }
     this.yaw -= dx * C.mouseYawPerPixel;
     this.orbitIdle = 0;
+    this.yawVel = 0;
     this.pitch = THREE.MathUtils.clamp(this.pitch + dy * C.mousePitchPerPixel, 0.45, 1.8);
     this.idle = 0;
   }
 
   snap(x: number, z: number, heading: number, diameter: number): void {
     this.yaw = heading;
+    this.yawVel = 0;
     this.update(1, x, z, heading, 0, diameter, true);
   }
 
   update(dt: number, x: number, z: number, heading: number, speedRatio: number, diameter: number, snap = false): void {
     this.idle += dt;
     this.orbitIdle += dt;
-    if (this.chase ? this.idle > C.chaseAlignDelay : this.idle > C.autoAlignDelay && speedRatio > 0.25) {
+    if (this.touch && !snap) {
+      const drive = this.stickHeld ? 1 : THREE.MathUtils.clamp((speedRatio - 0.15) / 0.35, 0, 1);
+      if (this.idle > C.touchAlignDelay && drive > 0) {
+        // Closed-form critically damped step (stable for any dt, including hit-stop frames).
+        const w = C.touchAlignOmega * drive;
+        const err = Math.atan2(Math.sin(this.yaw - heading), Math.cos(this.yaw - heading));
+        const e = Math.exp(-w * dt);
+        const tmp = (this.yawVel + w * err) * dt;
+        this.yawVel = (this.yawVel - w * tmp) * e;
+        this.yaw = heading + (err + tmp) * e;
+      } else this.yawVel *= Math.exp(-8 * dt);
+    } else if (this.chase ? this.idle > C.chaseAlignDelay : this.idle > C.autoAlignDelay && speedRatio > 0.25) {
       const diff = Math.atan2(Math.sin(heading - this.yaw), Math.cos(heading - this.yaw));
       this.yaw += diff * Math.min(1, (this.chase ? C.chaseAlignRate : C.autoAlignRate * speedRatio) * dt);
     }
@@ -74,7 +95,8 @@ export class CameraRig {
     this.look.set(x - sin * C.lookAheadPerMetre * diameter, C.lookHeightPerMetre * diameter + 0.1, z - cos * C.lookAheadPerMetre * diameter);
     this.desired.set(x + sin * dist, height, z + cos * dist);
 
-    // Keep the camera out of buildings. Cast from the machine itself (the look-ahead point sits
+    // Keep the camera out of buildings. Cast from the machine itself (but never closer than 0.75 ×
+    // the diameter: a big machine next to a wall would otherwise put the camera inside its own body) (the look-ahead point sits
     // inside the wall when the player drives up to one) and stop in front of the first hit.
     const origin = this.origin.set(x, Math.max(0.15, diameter * 0.5), z);
     const dir = this.dir.copy(this.desired).sub(origin);
@@ -82,7 +104,7 @@ export class CameraRig {
     this.ray.set(origin, dir.normalize());
     this.ray.far = len;
     const hit = this.ray.intersectObjects(this.occluders, false)[0];
-    if (hit) this.desired.copy(origin).addScaledVector(dir, Math.max(0.3, hit.distance - Math.max(0.3, 0.1 * diameter)));
+    if (hit) this.desired.copy(origin).addScaledVector(dir, Math.max(0.3, 0.75 * diameter, hit.distance - Math.max(0.3, 0.1 * diameter)));
 
     // Pull in fast when something blocks the view (a hidden player is worse than a quick move),
     // ease back out at the normal rate.
@@ -97,7 +119,7 @@ export class CameraRig {
       this.ray.set(origin, toCam.normalize());
       this.ray.far = camLen;
       const block = this.ray.intersectObjects(this.occluders, false)[0];
-      if (block) this.camera.position.copy(origin).addScaledVector(toCam, Math.max(0.3, block.distance - Math.max(0.3, 0.1 * diameter)));
+      if (block) this.camera.position.copy(origin).addScaledVector(toCam, Math.max(0.3, 0.75 * diameter, block.distance - Math.max(0.3, 0.1 * diameter)));
     }
     this.distance = this.camera.position.distanceTo(this.look);
     const fov = Math.min(C.fovMax, C.fovBase + C.fovPerMetre * diameter);

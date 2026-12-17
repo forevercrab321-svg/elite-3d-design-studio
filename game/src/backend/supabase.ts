@@ -31,7 +31,7 @@ export function supabase(): SupabaseClient | null {
   // in the field presence synced but no broadcast (heartbeats, match state) ever arrived, so every
   // client dropped its peers after the heartbeat timeout and played alone.
   if (!client) {
-    client = createClient(URL!, KEY!, { auth: { persistSession: true, autoRefreshToken: true }, realtime: { vsn: '1.0.0' } });
+    client = createClient(URL!, KEY!, { auth: { persistSession: true, autoRefreshToken: true }, realtime: { vsn: '1.0.0' }, global: { fetch: gatedFetch } });
     client.auth.onAuthStateChange((_event, session) => {
       accessToken = session?.access_token ?? '';
     });
@@ -43,11 +43,19 @@ export function supabase(): SupabaseClient | null {
 let accessToken = '';
 
 /**
+ * While an account deletion is in flight (and after it succeeded, until the page restarts) no
+ * request of this page reaches Supabase: lobby / room heartbeats, host-lease claims and telemetry
+ * would otherwise carry the old token (valid up to an hour) and write rows with the deleted id.
+ */
+let suspended = false;
+const gatedFetch: typeof fetch = (input, init) => (suspended ? Promise.reject(new Error('backend suspended (account deletion)')) : fetch(input, init));
+
+/**
  * Fire-and-forget RPC that survives the page closing (fetch keepalive), e.g. releasing the room
  * host lease on pagehide so the next host takes over at once. Best effort: the lease also expires.
  */
 export function rpcBeacon(fn: string, args: Record<string, unknown>): void {
-  if (!backendConfigured() || !accessToken) return;
+  if (!backendConfigured() || !accessToken || suspended) return;
   try {
     void fetch(`${URL}/rest/v1/rpc/${fn}`, {
       method: 'POST',
@@ -75,6 +83,7 @@ export const socketBeats = { sent: 0, ok: 0, timeout: 0, error: 0, lastLatency: 
 export function realtimeClient(): SupabaseClient | null {
   if (!backendConfigured()) return null;
   rtClient ??= createClient(URL!, KEY!, {
+    global: { fetch: gatedFetch },
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'grow-rt' },
     realtime: {
       vsn: '1.0.0',
@@ -119,4 +128,141 @@ export function currentUser(nickname = 'Player'): Promise<User | null> {
     return null;
   });
   return userPromise;
+}
+
+/**
+ * Why deleteMyData() did not delete: no connection (nothing happened) / no answer in time (the
+ * server may have deleted: try again) / the server refused the token / the server failed.
+ */
+export type DeleteOutcome = { ok: true } | { ok: false; reason: 'offline' | 'timeout' | 'auth' | 'server' };
+
+/** How long the deletion request may take before the client gives up on it (and aborts it). */
+const DELETE_TIMEOUT_MS = 20_000;
+
+/**
+ * Settings → "Delete my data" (App Store 5.1.1(v), Google Play account deletion; store-checklist E5).
+ * Asks the delete-account Edge Function (supabase/functions/delete-account) to delete this anonymous
+ * account and every row tied to it. While the request is out, every other Supabase request of this
+ * page is held back (gatedFetch). Only after the server confirms — {ok: true}, or {already: true}
+ * when an earlier attempt deleted the account but its answer never arrived — this device's data is
+ * wiped (wipeLocalData) and `restart` runs in the same task, so nothing in the running game can
+ * write the old progress back; the next launch signs in as a brand-new anonymous player.
+ * Any failure resumes the backend and leaves the device's data as it was.
+ * Without a backend there is no server data: the local data alone is wiped.
+ */
+export async function deleteMyData(restart: () => void): Promise<DeleteOutcome> {
+  const sb = supabase();
+  if (!sb) {
+    wipeLocalData();
+    restart();
+    return { ok: true };
+  }
+  let token = '';
+  try {
+    token = (await withTimeout(sb.auth.getSession())).data.session?.access_token ?? '';
+    if (!token) {
+      // Never signed in on this device, or an offline launch cached a failed sign-in: try again now.
+      userPromise = null;
+      const user = await withTimeout(currentUser());
+      if (!user) return { ok: false, reason: 'offline' };
+      token = (await withTimeout(sb.auth.getSession())).data.session?.access_token ?? '';
+      if (!token) return { ok: false, reason: 'offline' };
+    }
+  } catch {
+    return { ok: false, reason: 'offline' };
+  }
+  suspended = true;
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), DELETE_TIMEOUT_MS);
+  let res: Response;
+  let body: { ok?: unknown } | null = null;
+  try {
+    res = await fetch(`${URL}/functions/v1/delete-account`, {
+      method: 'POST',
+      headers: { apikey: KEY!, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: '{}',
+      signal: abort.signal,
+    });
+    body = (await res.json().catch(() => null)) as { ok?: unknown } | null;
+  } catch {
+    suspended = false;
+    return { ok: false, reason: abort.signal.aborted ? 'timeout' : 'offline' };
+  } finally {
+    clearTimeout(timer);
+  }
+  if (!res.ok || body?.ok !== true) {
+    suspended = false;
+    return { ok: false, reason: res.status === 401 || res.status === 403 ? 'auth' : 'server' };
+  }
+  // The server account is gone. Wipe and restart in this same task: no game tick runs in between.
+  wipeLocalData();
+  restart();
+  return { ok: true };
+}
+
+/** Rejects after DELETE_TIMEOUT_MS (getSession / sign-in, which take no abort signal). */
+function withTimeout<T>(p: Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('timeout')), DELETE_TIMEOUT_MS);
+    p.then(
+      (v) => (clearTimeout(t), resolve(v)),
+      (e: unknown) => (clearTimeout(t), reject(e)),
+    );
+  });
+}
+
+/** One-shot note for the next launch: "your data was deleted" (sessionStorage, survives the restart). */
+export const DELETED_NOTE_KEY = 'ge-data-deleted';
+
+/**
+ * clearLocalData, then this page writes no more game data: the restart is a navigation that
+ * completes a little later, and until then a round in progress could still award coins (progress
+ * also lives in memory) and save the old wallet back. Writes of our keys are dropped from here on.
+ */
+function wipeLocalData(): void {
+  clearLocalData();
+  try {
+    sessionStorage.setItem(DELETED_NOTE_KEY, '1');
+  } catch {
+    /* storage blocked: no note */
+  }
+  const ours = (k: string) => k.startsWith('grow-') || k.startsWith('ge-') || k.startsWith('sb-') || k.startsWith('supabase.');
+  try {
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (this: Storage, k: string, v: string) {
+      if (!ours(String(k))) set.call(this, k, v);
+    };
+  } catch {
+    /* nothing to guard */
+  }
+}
+
+/**
+ * Everything this device keeps about the player: progress and wallet (grow-arena-progress-v1),
+ * name and generated-name pair, last vehicle / level, camera mode, first-run tip
+ * (grow-arena-*), sound settings, the install hint, the Supabase sign-in session (sb-*), and this
+ * tab's room / lobby peer ids (sessionStorage ge-net-id, ge-lobby-id). The language choice stays, so the app restarts in it.
+ */
+export function clearLocalData(): void {
+  for (const store of [safeStore('localStorage'), safeStore('sessionStorage')]) {
+    if (!store) continue;
+    try {
+      const keys: string[] = [];
+      for (let i = 0; i < store.length; i++) {
+        const k = store.key(i);
+        if (k && k !== 'grow-lang' && (k.startsWith('grow-') || k.startsWith('ge-') || k.startsWith('sb-') || k.startsWith('supabase.'))) keys.push(k);
+      }
+      for (const k of keys) store.removeItem(k);
+    } catch {
+      /* storage blocked: nothing kept there */
+    }
+  }
+}
+
+function safeStore(name: 'localStorage' | 'sessionStorage'): Storage | null {
+  try {
+    return window[name];
+  } catch {
+    return null;
+  }
 }

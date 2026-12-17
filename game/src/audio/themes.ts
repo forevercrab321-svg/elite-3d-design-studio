@@ -37,6 +37,8 @@ export interface MusicTheme {
    * been shrunk back to small but the chase must still drive.
    */
   minTier?: number;
+  /** Sleigh-bell shakes on these steps (every tier): a short burst of bright metallic jingles. */
+  jingle?: number[];
 }
 
 const n = null;
@@ -132,6 +134,28 @@ export const THEMES: Record<string, MusicTheme> = {
     bell: { pattern: [n, n, n, n, n, n, 24, n, n, n, n, n, n, n, 27, n, n, n, n, n, n, n, 20, n, n, n, n, n, n, n, 23, n], level: 0.06 },
     // Xylophone "bones": two dry clacks at the end of each bar.
     accent: { steps: [13, 15, 29, 31], chord: [31], wave: 'triangle', level: 0.07, decay: 0.07 },
+  },
+  // Christmas Village — "Snow on the Rooftops" (original): D major, bright and bouncy. A
+  // glockenspiel-and-toy-piano hook climbs to the high D and tumbles back (call), then answers from
+  // G down to the tonic; I–vi–IV–V boing bass, sleigh bells shaking every eighth note, a warm brass
+  // chord on each bar from tier 4.
+  christmas: {
+    id: 'christmas',
+    bpm: 132,
+    steps: 32,
+    root: 293.66, // D4
+    lead: {
+      // Call: D' B A B · D' E' D' B A · Answer: G F# G A · B A F# E D
+      pattern: [12, n, 9, 7, 9, n, 12, n, 14, n, 12, 9, 7, n, n, n, 5, n, 4, 5, 7, n, 9, n, 7, n, 4, 2, 0, n, n, n],
+      wave: 'triangle', level: 0.15, decay: 0.3, pluck: true,
+    },
+    bass: { pattern: [-12, n, n, n, -5, n, n, n, -15, n, n, n, -8, n, n, n, -19, n, n, n, -12, n, n, n, -17, n, n, n, -10, n, -8, n], wave: 'sine', level: 0.3, boing: true },
+    kick: [0, 8, 16, 24],
+    snare: [4, 12, 20, 28],
+    hat: [6, 14, 22, 30],
+    jingle: [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30],
+    bell: { pattern: [n, n, n, n, n, n, 24, n, n, n, n, n, n, n, 21, n, n, n, n, n, n, n, 19, n, n, n, n, n, n, n, 24, n], level: 0.07 },
+    accent: { steps: [0, 16], chord: [0, 4, 7], wave: 'sawtooth', level: 0.03, decay: 0.5 },
   },
   // Halloween Town, second half — "They're Coming": E minor horror chase. A driving low sixteenth
   // ostinato with a semitone/tritone twist, heartbeat kick ("lub-dub"), a slow tremolo string

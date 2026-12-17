@@ -29,6 +29,8 @@ artifacts/
 *.bak
 !.env.example
 dist-portal/
+# Capacitor web layer (npm run build:native; copied into android/ and ios/ by cap sync, both gitignored there)
+dist-native/
 dist-portal.zip
 dist-portal-*.zip
 

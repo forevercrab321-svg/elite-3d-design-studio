@@ -4,6 +4,8 @@ import { AudioEngine } from '../audio/AudioEngine';
 import { roundSecondsFor } from '../config/arena';
 import { HALLOWEEN, isHalloween } from '../config/halloween';
 import { createHalloweenFx } from '../world/halloweenFx';
+import { createChristmasFx } from '../world/christmasFx';
+import { isChristmas } from '../config/christmas';
 import { bakeSkyEnvironment, forgetSkyBakes } from '../art/environment';
 import { RenderPipeline } from '../art/postfx';
 import { installContextRecovery, installRenderGuards, type AppContext } from '../app';
@@ -20,11 +22,16 @@ import { ArenaGame } from './ArenaGame';
 import { ArenaSession, type MatchState } from './ArenaSession';
 import { ArenaUi } from './ArenaUi';
 import { HubUi, type HubChoice } from './HubUi';
+import { HomeGarage } from './HomeGarage';
+import { autoName, GENERATED_NAMES_ONLY, reroll } from './autoName';
+import { runDeleteFlow, showDeletedNotice } from '../ui/deleteData';
+import { VEHICLE_ORDER, type VehicleLook } from '../config/vehicles';
 import { cleanName } from './nameFilter';
 import type { CameraMode } from '../systems/CameraRig';
 import { addCoins, award, progress, unlockGift, useProgressStore } from './progress';
 import type { GiftRule } from '../config/cosmetics';
-import { createPlatform, PORTAL_BUILD, PUBLIC_GAME_URL } from '../platform/Platform';
+import { createPlatform, NATIVE_BUILD, PORTAL_BUILD, PUBLIC_GAME_URL, type HapticMoment } from '../platform/Platform';
+import { confirmDialog } from '../ui/confirm';
 import { boot } from '../ui/boot';
 import type { CrazyGamesPlatform } from '../platform/CrazyGamesPlatform';
 
@@ -35,11 +42,13 @@ import type { CrazyGamesPlatform } from '../platform/CrazyGamesPlatform';
  */
 export async function runArena(ctx: AppContext): Promise<void> {
   const { renderer, lib, input, quality, testMode, params } = ctx;
+  // ?test=1 skips the coin award; ?test=1&award=1 lets it run (store screenshots show real coins).
+  const awardInTest = testMode && params.get('award') === '1';
   // Portal SDK (CrazyGames / Poki) or our own site; never throws, bounded wait.
   const portal = await createPlatform();
   if (portal.storage) useProgressStore(portal.storage);
-  // Name: ?name= › the one typed here before › the portal account (CrazyGames asks multiplayer games to show it) › random.
-  const randomName = `${L('玩家', 'Player')}${Math.floor(Math.random() * 900 + 100)}`;
+  // Name: ?name= › the one typed here before › the portal account (CrazyGames asks multiplayer games to show it) › generated (adjective + noun).
+  const randomName = autoName();
   // Camera: follow view or first-person cab view (V / 🎥), remembered across visits.
   let camMode: CameraMode = savedCameraMode();
   const toggleCamera = (): void => {
@@ -53,8 +62,19 @@ export async function runArena(ctx: AppContext): Promise<void> {
     ui.notice(camMode === 'first' ? L('🎥 第一人称视角', '🎥 First-person view') : L('🎥 第三人称视角', '🎥 Follow view'));
     track('camera_mode', { mode: camMode });
   };
-  let nickname = cleanName(params.get('name') ?? savedName() ?? (await portal.playerName()), randomName);
+  // Native apps (store-checklist E7): always the generated name; a name typed before (a test build,
+  // an older version) is dropped on the first launch, and ?name= is ignored.
+  if (GENERATED_NAMES_ONLY)
+    try {
+      localStorage.removeItem('grow-arena-name');
+    } catch {
+      /* private mode */
+    }
+  let nickname = GENERATED_NAMES_ONLY ? randomName : cleanName(params.get('name') ?? savedName() ?? (await portal.playerName()), randomName);
   const platform = portal.name;
+  // Settings → "Delete my data": the apps (store requirement) and our own site; not on portals,
+  // whose own account / save (CrazyGames Data module) we do not control.
+  const canDeleteData = NATIVE_BUILD || (portal.name === 'web' && !PORTAL_BUILD);
   let game: ArenaGame | null = null;
   let preview: ArenaGame | null = null;
   let pipeline: RenderPipeline | null = null;
@@ -64,8 +84,8 @@ export async function runArena(ctx: AppContext): Promise<void> {
   // A WebGL context loss empties the HDRI's PMREM (prefiltered on the GPU): sky bakes from then on.
   let hdriLost = false;
   const envFor = (scene: THREE.Scene, city: CityDef) => {
-    // The daylight HDRI would light a night map like noon: Halloween Town bakes its own moonlit sky.
-    const hdri = isHalloween(city.id) || hdriLost ? null : ctx.hdri;
+    // The daylight HDRI would light a night map like noon: Halloween Town and Christmas Village bake their own skies.
+    const hdri = isHalloween(city.id) || isChristmas(city.id) || hdriLost ? null : ctx.hdri;
     scene.environment = hdri?.texture ?? bakeSkyEnvironment(renderer, city.palette);
     scene.environmentRotation.y = hdri?.rotationFor(city.palette.sunDirection) ?? 0;
     scene.environmentIntensity = city.palette.envIntensity;
@@ -76,6 +96,9 @@ export async function runArena(ctx: AppContext): Promise<void> {
       forgetSkyBakes(renderer);
       for (const g of [game, preview]) if (g) envFor(g.scene, g.city);
     });
+  // Home choices (vehicle, level): remembered on this device; they carry into the room's lobby.
+  let homeVehicle = savedVehicle();
+  let homeCity = savedCity();
   const usePipeline = (g: ArenaGame) => {
     pipeline?.dispose();
     pipeline = new RenderPipeline(renderer, g.scene, g.camera, quality);
@@ -90,6 +113,7 @@ export async function runArena(ctx: AppContext): Promise<void> {
     preview.hud.dispose();
     envFor(preview.scene, city);
     if (isHalloween(city.id)) preview.attachAtmosphere(createHalloweenFx({ bounds: city.bounds, quality, seed: 7 }));
+    else if (isChristmas(city.id)) preview.attachAtmosphere(createChristmasFx({ bounds: city.bounds, quality, seed: 7 }));
     usePipeline(preview);
   };
 
@@ -103,6 +127,8 @@ export async function runArena(ctx: AppContext): Promise<void> {
     // chosen in the room browser, so the boot screen must not wait for that (it hid the browser).
     boot.step('ready');
     requestAnimationFrame(() => requestAnimationFrame(() => boot.done()));
+    // The first screen after "Delete my data" (the app restarted itself): say it is done.
+    showDeletedNotice();
   };
   if (!testMode) void startTelemetry(nickname, platform);
 
@@ -126,7 +152,7 @@ export async function runArena(ctx: AppContext): Promise<void> {
     const linked = portal.invitedRoom() ?? params.get('room');
     // No room in the link: the room browser is the first screen (vs AI, create, code, public rooms).
     // [platform-room] A portal's instant-multiplayer launch (CrazyGames) goes straight into a new room.
-    if (!net && hub && want === null && !linked && !portal.instantMultiplayer?.() && (backendConfigured() || demoHub)) ({ choice, stopLoop: stopHubLoop, dispose: disposeHub } = await showHub(hub));
+    if (!net && hub && want === null && !linked && !portal.directToRoom && !portal.instantMultiplayer?.() && (backendConfigured() || demoHub)) ({ choice, stopLoop: stopHubLoop, dispose: disposeHub } = await showHub(hub));
     if (!net && backendConfigured()) {
       // Invite links keep working exactly as before (any code the old flow accepted).
       const code = choice ? choice.code : (linked ?? newRoomCode()).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || newRoomCode();
@@ -155,7 +181,19 @@ export async function runArena(ctx: AppContext): Promise<void> {
    * shows "Starting…": `stopLoop` ends its flyover loop, `dispose` removes it.
    */
   async function showHub(h: HubLike): Promise<{ choice: HubChoice; stopLoop: () => void; dispose: () => void }> {
-    buildPreview(CITIES[0].id);
+    buildPreview(homeCity);
+    // The player's machine on its pad in the level's own streets (HomeGarage), rebuilt with the level.
+    let garage: HomeGarage | null = null;
+    const looks = () => {
+      const p = progress();
+      garage?.setLook(homeVehicle, p.skin, p.hat);
+    };
+    const newGarage = () => {
+      garage?.dispose();
+      garage = preview ? new HomeGarage(lib, preview.scene, preview.camera, preview.city, preview.world) : null;
+      looks();
+    };
+    newGarage();
     h.setSource(() => ({ room: null, state: 'hub', announce: null }));
     track('room_browser_view', {});
     const hubUi = new HubUi(h, {
@@ -169,22 +207,101 @@ export async function runArena(ctx: AppContext): Promise<void> {
         }
         return nickname;
       },
+      rerollName: () => {
+        // A fresh generated name replaces a typed one (the portal account name may apply again next visit).
+        nickname = autoName(reroll());
+        try {
+          localStorage.removeItem('grow-arena-name');
+        } catch {
+          /* private mode */
+        }
+        return nickname;
+      },
+      nameLocked: GENERATED_NAMES_ONLY,
+      deleteData: canDeleteData ? () => void runDeleteFlow() : undefined,
+      vehicle: () => homeVehicle,
+      setVehicle: (v) => {
+        homeVehicle = v;
+        saveHome('grow-arena-vehicle', v);
+        looks();
+        track('home_vehicle', { vehicle: v });
+      },
+      city: () => homeCity,
+      setCity: (id) => {
+        homeCity = id;
+        saveHome('grow-arena-city', id);
+        // The garage lives in the old preview's scene: take it down before that scene is disposed.
+        garage?.dispose();
+        garage = null;
+        buildPreview(id);
+        newGarage();
+      },
+      spin: (px) => garage?.nudge(px),
+      spinEnd: () => garage?.release(),
+      volumes: (music, sfx) => audio?.setVolumes(music, sfx),
+      panels: {
+        equipped: () => looks(),
+        // No room yet: the shop's "share" sends the game itself.
+        invite: async () => {
+          const u = new URL(NATIVE_BUILD ? PUBLIC_GAME_URL : location.origin + location.pathname);
+          u.searchParams.set('utm_source', 'invite');
+          return { url: u.toString(), text: L('来玩 GROW EVERYTHING：从一个易拉罐吃到整座城市，最多 4 人联机！👉', 'Play GROW EVERYTHING: start as a can, end up eating the whole city — up to 4 players! 👉') };
+        },
+        externalLinks: portal.name === 'web' && !PORTAL_BUILD,
+        shared: (channel) => {
+          track('share_click', { channel });
+          if (unlockGift('share').length) track('gift_unlock', { rule: 'share' });
+        },
+        previewHorn: (horn) => audio?.handle({ kind: 'horn', horn }),
+        volumes: (music, sfx) => audio?.setVolumes(music, sfx),
+        changed: () => undefined,
+      },
       onStory: () => {
         location.hash = 'story';
         location.reload();
       },
     });
+    // Android back on the home: close the shop / sheet first; otherwise the app may ask to quit.
+    portal.onBack = () => hubUi.back();
     let last = performance.now();
+    let focus = hubUi.focus();
+    const refocus = () => (focus = hubUi.focus());
+    addEventListener('resize', refocus);
     resize();
     renderer.setAnimationLoop((now) => {
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
-      flyover(dt);
+      if (garage) garage.update(dt, focus.x, focus.y, innerWidth, innerHeight);
+      else flyover(dt);
       render();
     });
     loaded();
-    const c = await hubUi.show();
-    return { choice: c, stopLoop: () => renderer.setAnimationLoop(null), dispose: () => hubUi.dispose() };
+    // [platform-room] CrazyGames can raise isInstantMultiplayer only after loadingStop (its QA
+    // "Reload with Instant Multiplayer" does): watch it while the home is up and, once set, skip
+    // it into a new private room as if the player had pressed Create.
+    let watch = 0;
+    const instant = new Promise<HubChoice>((res) => {
+      if (!portal.instantMultiplayer) return;
+      watch = window.setInterval(() => {
+        if (!portal.instantMultiplayer?.()) return;
+        window.clearInterval(watch);
+        hubUi.busy();
+        res({ kind: 'room', code: newRoomCode(), from: 'create', create: true, pub: false, warmup: false });
+      }, 300);
+    });
+    const c = await Promise.race([hubUi.show(), instant]);
+    window.clearInterval(watch);
+    portal.onBack = undefined;
+    return {
+      choice: c,
+      stopLoop: () => {
+        renderer.setAnimationLoop(null);
+        removeEventListener('resize', refocus);
+        garage?.dispose();
+        garage = null;
+      },
+      dispose: () => hubUi.dispose(),
+    };
   }
 
   let lobbyDirty = true;
@@ -200,11 +317,17 @@ export async function runArena(ctx: AppContext): Promise<void> {
         const g = new ArenaGame(input, lib, city, state.seed, localId, state.roster, (): boolean => session.isHost());
         game = g;
         g.setCameraMode(camMode);
-        g.onEvent = (e) => audio?.handle(e);
+        g.onEvent = (e) => {
+          audio?.handle(e);
+          // Native apps: a short buzz on the local player's big moments (these events are local-only).
+          const h: HapticMoment | null = e.kind === 'win' ? 'ateRival' : e.kind === 'eaten' ? 'eaten' : e.kind === 'stun' ? 'stun' : e.kind === 'tier' ? 'tier' : e.kind === 'dash' ? 'dash' : null;
+          if (h) portal.haptic?.(h);
+        };
         audio?.setTheme(city.id);
         track('match_start', { city: city.id, humans: state.roster.filter((r) => r.kind === 'player').length, bots: state.roster.filter((r) => r.kind === 'bot').length, player: localId !== null });
         envFor(g.scene, city);
         if (isHalloween(city.id)) g.attachAtmosphere(createHalloweenFx({ bounds: city.bounds, quality, seed: state.seed }));
+        else if (isChristmas(city.id)) g.attachAtmosphere(createChristmasFx({ bounds: city.bounds, quality, seed: state.seed }));
         usePipeline(g);
         ui.resetRound();
         ui.hideResults();
@@ -230,6 +353,15 @@ export async function runArena(ctx: AppContext): Promise<void> {
   // Public / friends-only: the creator's choice; a joiner from the public list knows it is public
   // (so a joiner who becomes host keeps it listed); anyone else adopts the room's own setting.
   if (choice) session.setPublic(choice.pub, choice.create);
+  // The machine picked on the home drives in the round; the level too, in a room of our own.
+  session.setVehicle(homeVehicle);
+  // …and a vehicle changed later in the lobby is remembered too, so the home shows the last one used.
+  const setVehicle = session.setVehicle.bind(session);
+  session.setVehicle = (v) => {
+    setVehicle(v);
+    saveHome('grow-arena-vehicle', v);
+  };
+  if (choice?.create) session.setCity(homeCity);
   if (hub) {
     const room = net instanceof SupabaseNet ? net : null;
     hub.setSource(() => ({
@@ -243,7 +375,9 @@ export async function runArena(ctx: AppContext): Promise<void> {
     ui.hub = hub;
     hub.onChange(() => ui.updateHubCount());
     // Back to the room browser: a fresh page without the room (the room hears our goodbye on pagehide).
-    if (net.kind === 'online' || net.kind === 'solo')
+    // Only where a home exists: CrazyGames (directToRoom) reloads straight into a new room, so a
+    // "Home" button there would mislead.
+    if ((net.kind === 'online' || net.kind === 'solo') && !portal.directToRoom)
       ui.onHub = () => {
         track('room_browser_back', { phase: session.match.ph });
         const u = new URL(location.href);
@@ -254,7 +388,7 @@ export async function runArena(ctx: AppContext): Promise<void> {
     ui.onPublic = (pub) => track('room_public', { pub });
   }
   // [platform-room] Portal login while running (CrazyGames): adopt the account name unless the player typed one.
-  portal.onPlayerNameChange = (n) => void (n && !params.get('name') && !savedName() && (session.setNickname(n), ui.renderLobby()));
+  portal.onPlayerNameChange = (n) => void (n && !GENERATED_NAMES_ONLY && !params.get('name') && !savedName() && (session.setNickname(n), ui.renderLobby()));
   const prog0 = progress();
   session.setCosmetics(prog0.skin, prog0.horn, prog0.hat);
   ui.installPanels({
@@ -268,6 +402,7 @@ export async function runArena(ctx: AppContext): Promise<void> {
     previewHorn: (horn) => audio?.handle({ kind: 'horn', horn }),
     volumes: (music, sfx) => audio?.setVolumes(music, sfx),
     changed: () => ui.renderLobby(),
+    deleteData: canDeleteData ? () => void runDeleteFlow() : undefined,
   });
   // Ads: silence the mix while one plays; solo rounds also freeze (online rounds cannot pause).
   let adPaused = false;
@@ -326,7 +461,8 @@ export async function runArena(ctx: AppContext): Promise<void> {
     // Share a clean link: never my name, language or test flags; just the room when there is one.
     let url = await ui.inviteUrl();
     if (url === location.href || /[?&](name|lang|test)=/.test(url)) {
-      const clean = new URL(location.origin + location.pathname);
+      // The app's own address (capacitor://localhost) is no link for a friend: use the public game page.
+      const clean = new URL(NATIVE_BUILD ? PUBLIC_GAME_URL : location.origin + location.pathname);
       if (room) clean.searchParams.set('room', room);
       url = clean.toString();
     }
@@ -342,6 +478,39 @@ export async function runArena(ctx: AppContext): Promise<void> {
     return { url, text };
   };
   ui.onShare = () => void ui.panels.showShare();
+  // Native apps, Android back button (NativePlatform): close a panel, offer to leave a round, or go
+  // from the lobby back to the room browser; false lets the app ask whether to quit.
+  portal.onBack = () => {
+    if (ui.panels?.open) {
+      ui.panels.close();
+      return true;
+    }
+    if (ui.closeSheet()) return true; // lobby change-city / change-vehicle sheet
+    if (game && session.match.ph !== 'lobby') {
+      ui.closeFan();
+      const solo = net?.kind === 'solo';
+      portal.onPause?.(); // freezes a solo round and holds the audio while the card is up
+      void confirmDialog({
+        title: L('离开这一局？', 'Leave this round?'),
+        body: session.isHost() ? (solo ? L('回到大厅，这一局不计成绩。', 'Back to the lobby; this round will not count.') : L('所有人回到大厅。', 'Everyone goes back to the lobby.')) : L('你会离开这个房间。', 'You will leave this room.'),
+        yes: L('离开', 'Leave'),
+        no: L('继续玩', 'Keep playing'),
+      }).then((leave) => {
+        portal.onResume?.();
+        if (!leave) return;
+        track('round_leave', { phase: session.match.ph, host: session.isHost() });
+        if (session.isHost()) session.toLobby();
+        else if (ui.onHub) ui.onHub();
+        else location.reload();
+      });
+      return true;
+    }
+    if (ui.onHub) {
+      ui.onHub();
+      return true;
+    }
+    return false;
+  };
   if (portal.userBreak) ui.onBeforeStart = () => portal.userBreak?.() ?? Promise.resolve();
 
   ui.onEmote = (id) => {
@@ -356,6 +525,8 @@ export async function runArena(ctx: AppContext): Promise<void> {
     else if (e.code === 'KeyV' && !(e.target instanceof HTMLInputElement)) toggleCamera();
   });
   ui.onCamera = toggleCamera;
+  // ⏸ in a round opens the same pause / leave card as the Android back button (iOS has none).
+  ui.onMenu = () => void portal.onBack?.();
   // Quick play opened a fresh room: start the warm-up vs AI at once (the room is listed as
   // "warming up", and the first stranger to join restarts it as a real match).
   if (choice?.warmup) {
@@ -436,7 +607,7 @@ export async function runArena(ctx: AppContext): Promise<void> {
         const me = standings.find((s) => s.id === session.selfId());
         // One award per round, even if the page reloads while the results beacon repeats.
         const roundKey = `${net instanceof SupabaseNet ? net.room : 'solo'}:${session.match.ep}:${session.match.seed ?? ''}`;
-        const earned = me && !testMode ? award(me.rank, me.kills, game.city.level, game.hunt ? HALLOWEEN.coinsByRank : undefined, roundKey, standings.length) : { coins: 0, unlocked: null };
+        const earned = me && (!testMode || awardInTest) ? award(me.rank, me.kills, game.city.level, game.hunt ? HALLOWEEN.coinsByRank : undefined, roundKey, standings.length) : { coins: 0, unlocked: null };
         ui.showResults(standings, session.selfId(), earned);
         if (me?.rank === 1) {
           portal.happy();
@@ -536,6 +707,8 @@ export async function runArena(ctx: AppContext): Promise<void> {
     },
     render: () => render(),
     summary: () => summary(),
+    /** The game's answer to the Android back button (native apps; QA drives it here). */
+    back: () => portal.onBack?.() ?? false,
     /** Let every local machine be driven by the AI (automated playtests). */
     autopilot: (on: boolean) => {
       autopilot = on;
@@ -589,6 +762,35 @@ function savedCameraMode(): CameraMode {
     return localStorage.getItem('grow-arena-camera') === 'first' ? 'first' : 'third';
   } catch {
     return 'third';
+  }
+}
+
+/** Home choices on this device (a locked or unknown level falls back to the first city). */
+function savedVehicle(): VehicleLook {
+  try {
+    const v = localStorage.getItem('grow-arena-vehicle') as VehicleLook | null;
+    if (v && VEHICLE_ORDER.includes(v)) return v;
+  } catch {
+    /* private mode */
+  }
+  return 'collector';
+}
+
+function savedCity(): string {
+  try {
+    const c = cityById(localStorage.getItem('grow-arena-city') ?? '');
+    if (c && c.level <= progress().unlocked) return c.id;
+  } catch {
+    /* private mode */
+  }
+  return CITIES[0].id;
+}
+
+function saveHome(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    /* private mode: the choice lasts for this visit */
   }
 }
 

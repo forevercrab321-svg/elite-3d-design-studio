@@ -47,7 +47,7 @@ Single place for settled decisions (CLAUDE.md §19–20). Update on every approv
 
 | Element | Value | Approved on | Notes |
 | --- | --- | --- | --- |
-| — | — | — | — |
+| Play orientation (mobile apps) | **Landscape only**: all game visuals, HUD, menus, QA viewports and store screenshots are designed and judged in landscape (844×390 / 800×360 phones, iPad landscape); no portrait layout | 2026-12-11 (Creative Director: "我们玩的视觉主要只以横屏为准") | Enforced by AndroidManifest `screenOrientation="sensorLandscape"` + `appCategory="game"` (keeps the lock on Android 16 large screens), iOS Info.plist landscape-only for iPhone and iPad, `tools/qa-native.mjs` landscape viewports |
 
 ## Approved dimensions / proportions
 
@@ -80,9 +80,13 @@ Single place for settled decisions (CLAUDE.md §19–20). Update on every approv
 | 2026-09-24 | 好友拿邀请链接进不来；房主退出后好友卡住 · 分享要能一键跳 TikTok / IG / 微信 / 小红书 | Drop-in join (takes over an AI rival), sticky host that skips left/frozen players, online heartbeats + goodbye on hide, away players re-admitted to their own machine; share sheet with system share (phones), per-app copy-and-open, WeChat QR on desktop, WhatsApp/X/Telegram/Facebook/LINE intents; clean invite links | `tools/.wip/dropin.mjs` 11/11, `fulltest.mjs` 31/31, net4, 3-city rounds, story 24/24 |
 | 2026-10-02 | 万圣节主题地图（小鬼、墓地、骷髅、吸血鬼、狼人、南瓜、女巫），中间先空着；时间翻倍；下半场全部变小，三个恐怖角色（杨永信、汉尼拔、诺曼·贝茨）追人，被抓分数归零；6 人房；万圣节恐怖 BGM（Suno） | New map `halloween` (city kit options, themed props), `config/halloween.ts` (huntAt 300, huntSeconds 300, huntMass 120, 6 seats), `arena/hunt.ts`, `entities/HunterModel.ts`, migration 0007, procedural BGM + SFX, Suno prompts §7. Confirmed with the user: mode on the Halloween map only; caught = score 0 and out (spectate); cartoon models with costume + names (portal builds show neutral nicknames, `PORTAL_REAL_NAMES`) | Spec `docs/halloween-mode.md`; tests `tools/halloween-test.mjs`, SQL suite |
 | 2026-10-02 | 这一张地图里面不需要是房子车子这些类型的物品，只要 Halloween 的元素 | Halloween Town drops the city kit look: no houses, vehicles, street furniture, roads or building perimeter/skyline. Graveyard + pumpkin-patch landscape, dirt paths, iron-fence and dead-forest perimeter; every size class 0–8 filled with Halloween objects (candy → tombstones → coffins/statues → giant pumpkins/crypts → haunted tree, giant skeleton) | Map team rework in progress |
+| 2026-12-08/10 | 操作顺畅（之前感觉笨）、以手机 App 为标准、页面干净不要那么多按钮、整体美感升级 | Mockup `renders/review/mobile/redesign-mockup.png`; plan `docs/superpowers/plans/2026-12-10-mobile-ui-redesign.md`: one-screen home with 3D garage, three-corner round HUD, single-panel waiting room, results card; floating stick with curve/dead zone, camera spring, DASH cooldown ring. Lead ruling: car/city can be changed inside the waiting room (a link back to home would drop the room); city stays host-only; same lock rules as home | Touch probe before/after in `docs/playtest-notes.md`; HUD screenshots `renders/review/mobile/hud-*` |
+| 2026-12-15 | 圣诞节新地图，更有趣、更多圣诞元素，所有人物戴圣诞帽 | New map `christmas` (Christmas Village: Giant Christmas Tree ~58 m landmark, market, cottages, workshop, frozen pond, candy-cane forest; 44 object types over classes 0–8; snowfall, fairy lights, lamp pools; original D-major festive theme). Twist (approved by the Creative Director 2026-12-17: "就用空投礼物"): Santa's sleigh airdrop every 35–45 s with 4–6 gifts and a golden gift every 3rd pass (`config/christmas.ts`, `arena/sleigh.ts`, host-authoritative). Santa hat forced on every machine on this map, free in the shop. Picker lists Christmas first 1 Dec–6 Jan | Plan `docs/superpowers/plans/2026-12-15-christmas-map.md`; tree toppled at 246–290 s; renders `renders/review/christmas/` |
 | 2026-09-23 | 完成游戏 | Content, destruction, climax, tier 4, audio, HUD; reward table and speed curve rebalanced | Full MVP run passes 24/24 on 3 seeds |
 
 ## Pending issues
+
+- Christmas: frozen pond is a plain ice disc; plaza setts show a regular grid up close; the sleigh is only visible at a distance from a small machine's camera.
 
 - Arena: landmark and building models are procedural approximations (1:5 landmarks); no photoreal facades or signage text per city yet.
 - Arena: mid-game plateau around 1.5–3 t (class 5→6) is still ~40 s.

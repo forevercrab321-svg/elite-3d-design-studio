@@ -125,6 +125,46 @@ export type Shape =
   | 'skullMountain'
   | 'giantPumpkin'
   | 'pumpkinCarriage'
+  // Christmas Village
+  | 'peppermint'
+  | 'jingleBell'
+  | 'starCookie'
+  | 'candyCane'
+  | 'ornament'
+  | 'gingerbreadMan'
+  | 'mitten'
+  | 'snowGlobe'
+  | 'stocking'
+  | 'giftBox'
+  | 'snowball'
+  | 'nutcracker'
+  | 'handLantern'
+  | 'snowman'
+  | 'sled'
+  | 'wreathStand'
+  | 'presentStack'
+  | 'northPoleMailbox'
+  | 'wickerReindeer'
+  | 'toyTrain'
+  | 'marketStall'
+  | 'victorianLamp'
+  | 'candyCanePole'
+  | 'iceSculpture'
+  | 'carouselHorse'
+  | 'gingerbreadHouse'
+  | 'santaSleigh'
+  | 'carousel'
+  | 'rinkKiosk'
+  | 'decoratedFir'
+  | 'firTree'
+  | 'cottage'
+  | 'bakery'
+  | 'workshop'
+  | 'clockTower'
+  | 'treeLeg'
+  | 'treeTrunk'
+  | 'treeTier'
+  | 'treeStar'
 
 
 export type DestructionType = 'collect' | 'crush' | 'push' | 'break' | 'rip' | 'collapse';
@@ -303,6 +343,64 @@ export const OBJECT_TYPES = {
   GIANT_SKELETON: { requiredPower: 9.5, label: 'Giant skeleton', objectClass: 8, size: [10, 14, 12], shape: 'giantSkeleton', colors: [0xe4d9bf], rewardMass: 15000, destructionType: 'collapse' },
   WITCH_HAT_TOWER: { requiredPower: 9.5, label: "Giant witch's hat", objectClass: 8, size: [19, 22.8, 19], shape: 'witchHatTower', colors: [0x2e2238, 0x231c2c], rewardMass: 14000, destructionType: 'collapse' },
   SKULL_MOUNTAIN: { requiredPower: 9.5, label: 'Skull mountain', objectClass: 8, size: [18, 17, 18], shape: 'skullMountain', colors: [0x6dff4a, 0xb35cff], rewardMass: 16000, destructionType: 'collapse' },
+  // ── Christmas Village (event map, game/src/world/cities/christmas.ts). Same reward per class as
+  // the cities and Halloween Town, so it paces like every other map (tools/arena-balance.mjs).
+  // Class 0–2 food: real-world sizes (a peppermint is 4 cm, a candy cane 20 cm).
+  PEPPERMINT: { label: 'Peppermint', objectClass: 0, size: [0.042, 0.016, 0.042], shape: 'peppermint', colors: [0xc8202a, 0x2a8a4a, 0xc8202a], rewardMass: 0.14, destructionType: 'collect' },
+  JINGLE_BELL: { label: 'Jingle bell', objectClass: 0, size: [0.036, 0.042, 0.036], shape: 'jingleBell', colors: [0xd9b24a, 0xc9ccd0, 0xc87a3a], rewardMass: 0.14, destructionType: 'collect' },
+  STAR_COOKIE: { label: 'Star cookie', objectClass: 0, size: [0.07, 0.014, 0.07], shape: 'starCookie', colors: [0xd23a3a, 0x3a9a5a, 0xf2f0ea], rewardMass: 0.14, destructionType: 'collect' },
+  CANDY_CANE: { label: 'Candy cane', objectClass: 1, size: [0.06, 0.014, 0.2], shape: 'candyCane', colors: [0xc8202a, 0xc8202a, 0x2a8a4a], rewardMass: 0.36, destructionType: 'collect' },
+  ORNAMENT: { label: 'Bauble', objectClass: 1, size: [0.08, 0.1, 0.08], shape: 'ornament', colors: [0xb0141c, 0xd9a020, 0x1f4fa8, 0x1f7a44, 0xc8ccd2, 0x7a2a8a], rewardMass: 0.28, destructionType: 'collect' },
+  GINGERBREAD_MAN: { label: 'Gingerbread man', objectClass: 1, size: [0.12, 0.016, 0.16], shape: 'gingerbreadMan', colors: [0xd0202a, 0x2a9a4a, 0x2a6ac8], rewardMass: 0.48, destructionType: 'collect' },
+  MITTEN: { label: 'Mitten', objectClass: 1, size: [0.12, 0.04, 0.22], shape: 'mitten', colors: [0xb0202a, 0x2a6a4a, 0x2a4a8a, 0xe0d8c8], rewardMass: 0.36, destructionType: 'collect' },
+  SNOW_GLOBE: { label: 'Snow globe', objectClass: 1, size: [0.1, 0.13, 0.1], shape: 'snowGlobe', colors: [0x6a3a24, 0x2a3a5a, 0x7a1a1a], rewardMass: 0.65, destructionType: 'collect' },
+  STOCKING: { label: 'Stocking', objectClass: 2, size: [0.3, 0.07, 0.48], shape: 'stocking', colors: [0xb0141c, 0x1f6a3a, 0xb0141c], rewardMass: 2.4, destructionType: 'collect' },
+  GIFT_BOX: { label: 'Gift', objectClass: 2, size: [0.34, 0.26, 0.34], shape: 'giftBox', colors: [0xb0141c, 0x1f6a3a, 0x2a4fa8, 0xe8e2d6, 0x7a2a8a], rewardMass: 2.4, destructionType: 'collect' },
+  SNOWBALL: { label: 'Big snowball', objectClass: 2, size: [0.4, 0.38, 0.4], shape: 'snowball', colors: [0xffffff], rewardMass: 2.2, destructionType: 'collect' },
+  NUTCRACKER: { label: 'Nutcracker', objectClass: 2, size: [0.16, 0.42, 0.13], shape: 'nutcracker', colors: [0xa8141c, 0x1f4a8a, 0x1f6a3a], rewardMass: 2.8, destructionType: 'collect' },
+  HAND_LANTERN: { label: 'Lantern', objectClass: 2, size: [0.2, 0.38, 0.2], shape: 'handLantern', colors: [0x2a2c30, 0x3a2a20, 0x6a1a1a], rewardMass: 2.2, destructionType: 'collect' },
+  // Class 3–4: the street and market props.
+  SNOWMAN: { label: 'Snowman', objectClass: 3, size: [0.72, 1.5, 0.62], shape: 'snowman', colors: [0xb0202a, 0x2a6a4a, 0x2a4a8a, 0xd9a020], rewardMass: 19.5, destructionType: 'collect' },
+  SLED: { label: 'Sled', objectClass: 3, size: [0.5, 0.36, 1.3], shape: 'sled', colors: [0xa8141c, 0x1f5a3a, 0x2a4a8a, 0x8a5a34], rewardMass: 14, destructionType: 'collect' },
+  WREATH_STAND: { label: 'Wreath', objectClass: 3, size: [0.92, 1.6, 0.36], shape: 'wreathStand', colors: [0x8a6440, 0x6a4a30], rewardMass: 12.5, destructionType: 'collect' },
+  PRESENT_STACK: { label: 'Present stack', objectClass: 3, size: [0.82, 0.96, 0.82], shape: 'presentStack', colors: [0x2a4fa8, 0xe8e2d6, 0x7a2a8a, 0x2a8a8a], rewardMass: 15, destructionType: 'collect' },
+  NORTH_POLE_MAILBOX: { label: 'Letters-to-Santa box', objectClass: 3, size: [0.62, 1.4, 0.5], shape: 'northPoleMailbox', colors: [0xa8141c], rewardMass: 15, destructionType: 'collect' },
+  WICKER_REINDEER: { label: 'Light-up reindeer', objectClass: 4, size: [0.62, 1.95, 1.7], shape: 'wickerReindeer', colors: [0xffffff], rewardMass: 80, destructionType: 'crush' },
+  TOY_TRAIN: { label: 'Toy train', objectClass: 4, size: [0.95, 1.15, 2.7], shape: 'toyTrain', colors: [0xa8141c, 0x1f5a3a, 0x2a4a8a], rewardMass: 70, destructionType: 'crush' },
+  MARKET_STALL: { label: 'Market stall', objectClass: 4, size: [2.4, 2.85, 1.7], shape: 'marketStall', colors: [0x8a5a34, 0x6e4a2c, 0x9a6a40], rewardMass: 90, destructionType: 'break' },
+  VICTORIAN_LAMP: { label: 'Street lamp', objectClass: 4, size: [0.62, 3.6, 0.62], shape: 'victorianLamp', colors: [0x1f2a24], rewardMass: 60, destructionType: 'crush' },
+  CANDY_CANE_POLE: { label: 'Candy cane', objectClass: 4, size: [0.36, 2.8, 0.95], shape: 'candyCanePole', colors: [0xc8202a, 0x2a8a4a], rewardMass: 35, destructionType: 'break' },
+  // Class 5: big figures and sculptures.
+  BIG_SNOWMAN: { label: 'Big snowman', objectClass: 5, size: [1.9, 3.4, 1.6], shape: 'snowman', colors: [0xb0202a, 0x2a6a4a, 0x2a4a8a], rewardMass: 350, destructionType: 'break' },
+  ICE_SCULPTURE: { label: 'Ice sculpture', objectClass: 5, size: [2.2, 3.0, 1.2], shape: 'iceSculpture', colors: [0xffffff], rewardMass: 320, destructionType: 'break' },
+  CAROUSEL_HORSE: { label: 'Carousel horse', objectClass: 5, size: [0.9, 3.3, 2.1], shape: 'carouselHorse', colors: [0xf2ece0, 0x3a2a22, 0xc8a070], rewardMass: 300, destructionType: 'break' },
+  GINGERBREAD_HOUSE: { label: 'Gingerbread house', objectClass: 5, size: [2.6, 2.8, 2.6], shape: 'gingerbreadHouse', colors: [0xd0202a, 0x2a9a4a, 0x2a6ac8], rewardMass: 350, destructionType: 'crush' },
+  FIR_TREE: { label: 'Snowy fir', objectClass: 5, size: [3.4, 5.4, 3.4], shape: 'firTree', colors: [0xffffff], rewardMass: 300, destructionType: 'break' },
+  NUTCRACKER_GUARD: { label: 'Nutcracker guard', objectClass: 5, size: [1.15, 3.4, 0.95], shape: 'nutcracker', colors: [0xa8141c, 0x1f4a8a], rewardMass: 320, destructionType: 'break' },
+  // Class 6: the sleigh, the carousel, kiosks, giant gifts and canes, decorated firs.
+  SANTA_SLEIGH: { label: "Santa's sleigh", objectClass: 6, size: [2.6, 2.5, 5.4], shape: 'santaSleigh', colors: [0x8a6a4a, 0x7a5a3e], rewardMass: 1400, destructionType: 'break' },
+  CAROUSEL: { label: 'Christmas carousel', objectClass: 6, size: [6.0, 5.4, 6.0], shape: 'carousel', colors: [0xa8141c, 0x1f5a3a], rewardMass: 1400, destructionType: 'collapse' },
+  RINK_KIOSK: { label: 'Skate hut', objectClass: 6, size: [3.4, 3.8, 3.0], shape: 'rinkKiosk', colors: [0x8a5a34, 0x5a3a2a], rewardMass: 1100, destructionType: 'collapse' },
+  GIANT_GIFT: { label: 'Giant gift', objectClass: 6, size: [3.0, 2.6, 3.0], shape: 'giftBox', colors: [0xb0141c, 0x1f6a3a, 0x2a4fa8, 0xe8e2d6, 0x7a2a8a], rewardMass: 1100, destructionType: 'break' },
+  GIANT_CANDY_CANE: { label: 'Giant candy cane', objectClass: 6, size: [1.1, 7.0, 2.6], shape: 'candyCanePole', colors: [0xc8202a, 0x2a8a4a, 0xc8202a], rewardMass: 1200, destructionType: 'break' },
+  DECORATED_FIR: { label: 'Decorated fir', objectClass: 6, size: [3.4, 6.4, 3.4], shape: 'decoratedFir', colors: [0xb0141c, 0xd9a020, 0x2a4fa8], rewardMass: 1100, destructionType: 'break' },
+  // Class 7 (6.5 m machine): houses and giant figures.
+  COTTAGE: { requiredPower: 6.5, label: 'Cottage', objectClass: 7, size: [8, 8.6, 9], shape: 'cottage', colors: [0xe6dcc8, 0xd8c8a8, 0xcfd6d8, 0xe2c8b0], rewardMass: 4800, destructionType: 'collapse' },
+  BAKERY: { requiredPower: 6.5, label: 'Bakery', objectClass: 7, size: [9, 9.4, 8], shape: 'bakery', colors: [0xa85a40, 0x8a4a38, 0xb87050], rewardMass: 5000, destructionType: 'collapse' },
+  GIANT_SNOWMAN: { requiredPower: 6.5, label: 'Giant snowman', objectClass: 7, size: [5.6, 10, 4.7], shape: 'snowman', colors: [0xb0202a, 0x2a6a4a, 0x2a4a8a], rewardMass: 4500, destructionType: 'collapse' },
+  GIANT_NUTCRACKER: { requiredPower: 6.5, label: 'Giant nutcracker', objectClass: 7, size: [3.4, 10, 2.8], shape: 'nutcracker', colors: [0xa8141c, 0x1f4a8a], rewardMass: 4500, destructionType: 'collapse' },
+  // Class 8 (9.5 m machine): Santa's workshop, the clock tower, the gingerbread manor.
+  WORKSHOP: { requiredPower: 9.5, label: "Santa's workshop", objectClass: 8, size: [22, 17, 15], shape: 'workshop', colors: [0xa8341c, 0x8a2a1a], rewardMass: 16000, destructionType: 'collapse' },
+  CLOCK_TOWER: { requiredPower: 9.5, label: 'Clock tower', objectClass: 8, size: [8, 30, 8], shape: 'clockTower', colors: [0xd8d0c0, 0xc8bca8], rewardMass: 15000, destructionType: 'collapse' },
+  GINGERBREAD_MANOR: { requiredPower: 9.5, label: 'Gingerbread manor', objectClass: 8, size: [15, 16, 15], shape: 'gingerbreadHouse', colors: [0xd0202a, 0x2a9a4a], rewardMass: 14000, destructionType: 'collapse' },
+  // The Giant Christmas Tree (landmark, ~58 m): a cast-iron tree stand on four splayed legs holds
+  // the trunk; three canopy tiers and the star stack on it. Pull the legs and the tree topples.
+  TREE_LEG: { climax: true, requiredPower: 12, label: 'Tree stand leg', objectClass: 8, size: [3.2, 6.2, 8], shape: 'treeLeg', colors: [0x2a2c30], rewardMass: 16000, destructionType: 'rip' },
+  TREE_TRUNK: { climax: true, topple: true, requiredPower: 11.5, label: 'Christmas tree trunk', objectClass: 8, size: [8.4, 12, 8.4], shape: 'treeTrunk', colors: [0xa8141c], rewardMass: 20000, destructionType: 'collapse' },
+  TREE_TIER_LOW: { climax: true, topple: true, requiredPower: 11.5, label: 'Christmas tree', objectClass: 8, size: [30, 18, 30], shape: 'treeTier', colors: [0xffffff], rewardMass: 22000, destructionType: 'collapse' },
+  TREE_TIER_MID: { climax: true, topple: true, requiredPower: 11, label: 'Christmas tree', objectClass: 8, size: [23, 16, 23], shape: 'treeTier', colors: [0xffffff], rewardMass: 16000, destructionType: 'collapse' },
+  TREE_TIER_TOP: { climax: true, topple: true, requiredPower: 10, label: 'Christmas tree top', objectClass: 8, size: [15, 15, 15], shape: 'treeTier', colors: [0xffffff], rewardMass: 9000, destructionType: 'collapse' },
+  TREE_STAR: { climax: true, topple: true, requiredPower: 7, label: 'Christmas star', objectClass: 7, size: [6.4, 6.8, 1.6], shape: 'treeStar', colors: [0xffffff], rewardMass: 5000, destructionType: 'collapse' },
 } satisfies Record<string, ObjectType>;
 
 export type ObjectTypeId = keyof typeof OBJECT_TYPES;

@@ -1,4 +1,11 @@
-import { GIFT_LABEL, HATS, HORNS, SKINS, type GiftRule, type HornSound } from '../config/cosmetics';
+import { GIFT_LABEL, HATS, HORNS, SKINS, type GiftRule, type HornSound, type PatternId } from '../config/cosmetics';
+
+/** Shop swatches for painted liveries (the shell colour is white under the pattern). */
+const LIVERY_SWATCH: Record<PatternId, string> = {
+  flames: 'linear-gradient(160deg,#141418 30%,#e2261d 55%,#ff7a1a 70%,#ffd33b)',
+  lava: 'radial-gradient(circle at 40% 40%,#ff8a1a,#7a1a08 45%,#26201d 70%)',
+  galaxy: 'radial-gradient(circle at 35% 35%,#a050e0,#2a1a6a 50%,#140c2e 75%)',
+};
 import { L, lang, setLang } from '../i18n';
 import { loadSettings, saveSettings } from '../settings';
 import { buy, equip, owns, progress } from './progress';
@@ -10,14 +17,16 @@ import { channels, copyText, isPhone, openOut, qrSvg, type ShareChannel } from '
  */
 const CSS = `
 #arena .panel { position: absolute; inset: 0; display: grid; place-items: center; padding: calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left)); background: rgba(8,9,10,.6); pointer-events: auto; z-index: 3; }
-#arena .panel .card { width: min(720px, 100%); max-height: 92vh; overflow-y: auto; padding: 20px 22px; border-radius: 16px; background: rgba(20,21,23,.96); box-shadow: 0 30px 80px rgba(0,0,0,.5); }
+#arena .panel .card { width: min(720px, 100%); max-height: 92vh; overflow-y: auto; box-sizing: border-box; padding: 20px 22px; border-radius: 16px; background: rgba(20,21,23,.96); border: 1px solid rgba(255,255,255,.12); box-shadow: 0 30px 80px rgba(0,0,0,.5); animation: ge-rise .18s ease-out; }
 #arena .panel .hd { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
 #arena .panel h2 { margin: 0; font-size: 22px; font-weight: 900; letter-spacing: .08em; }
-#arena .panel .x { border: 0; background: rgba(255,255,255,.08); color: inherit; border-radius: 12px; width: 44px; height: 44px; font-size: 18px; flex-shrink: 0; }
+#arena .panel .x { border: 0; background: rgba(255,255,255,.08); color: inherit; border-radius: 50%; width: 44px; height: 44px; font-size: 18px; flex-shrink: 0; }
 #arena .panel .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-bottom: 18px; }
 #arena .panel .item { display: grid; gap: 6px; justify-items: center; text-align: center; border: 1px solid rgba(255,255,255,.08); background: rgba(255,255,255,.04); color: inherit; border-radius: 12px; padding: 12px 10px; }
 #arena .panel .item[aria-pressed="true"] { border-color: #ffb347; background: rgba(255,179,71,.12); }
 #arena .panel .item .sw { width: 46px; height: 46px; border-radius: 12px; box-shadow: inset 0 -8px 0 rgba(0,0,0,.25); }
+#arena .panel .item .sw { display: grid; place-items: center; }
+#arena .panel .item .swi { font-size: 24px; line-height: 1; filter: drop-shadow(0 1px 2px rgba(0,0,0,.45)); }
 #arena .panel .item .ic { font-size: 30px; line-height: 46px; }
 #arena .panel .item .nm { font-weight: 800; font-size: 13px; }
 #arena .panel .item .pr { font-size: 12px; font-weight: 800; }
@@ -28,10 +37,16 @@ const CSS = `
 #arena .panel .gifts .btn { margin-left: 8px; padding: 7px 12px; font-size: 12px; }
 #arena .panel .note { font-size: 11.5px; opacity: .78; line-height: 1.6; }
 #arena .panel .set { display: grid; grid-template-columns: 110px 1fr 44px; gap: 12px; align-items: center; margin-bottom: 14px; font-size: 13px; font-weight: 700; }
-#arena .panel .set input[type=range] { width: 100%; accent-color: #ffb347; pointer-events: auto; }
+#arena .panel .set input[type=range] { width: 100%; height: 44px; margin: 0; accent-color: #ffb347; pointer-events: auto; }
+#arena .panel .set output.nick { display: flex; align-items: center; min-width: 0; min-height: 44px; box-sizing: border-box; padding: 6px 12px; border-radius: 10px; background: rgba(255,255,255,.06); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#arena .panel .set .roll { min-width: 44px; min-height: 44px; padding: 0; pointer-events: auto; }
+#arena .panel .del { margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.1); }
+#arena .panel .btn.danger { min-height: 44px; background: rgba(229,72,59,.16); color: #ff9a8d; box-shadow: inset 0 0 0 1px rgba(255,138,122,.35); pointer-events: auto; }
+#arena .panel .set input.nick { width: 100%; min-width: 0; min-height: 44px; box-sizing: border-box; font: inherit; font-size: 14px; color: inherit; padding: 6px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,.18); background: rgba(0,0,0,.3); pointer-events: auto; }
+#arena .panel .h { font-size: 12.5px; font-weight: 800; letter-spacing: .14em; color: rgba(242,239,232,.78); margin: 2px 2px 10px; }
 #arena .panel .langs { display: flex; gap: 8px; }
 #arena .panel .links { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 18px; font-size: 12px; }
-#arena .panel .links a { color: #ffb347; }
+#arena .panel .links a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; color: #ffb347; }
 #arena .panel .share-sys { width: 100%; margin-bottom: 12px; padding: 14px; font-size: 15px; }
 #arena .panel .apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 10px; margin-bottom: 14px; }
 #arena .panel .app { display: grid; justify-items: center; gap: 6px; border: 0; border-radius: 14px; padding: 12px 6px; color: #fff; font-weight: 800; font-size: 12px; }
@@ -43,7 +58,7 @@ const CSS = `
 #arena .panel .tip { min-height: 18px; font-size: 12px; font-weight: 700; color: #8be07a; margin-bottom: 8px; }
 @media (pointer: coarse) and (orientation: landscape), (max-height: 520px) {
   #arena .panel .card { padding: 12px 14px; } #arena .panel .grid { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; margin-bottom: 10px; }
-  #arena .panel .item { padding: 8px 6px; } #arena .panel .item .sw { width: 34px; height: 34px; } #arena .panel .item .ic { font-size: 22px; line-height: 34px; }
+  #arena .panel .item { padding: 8px 6px; } #arena .panel .item .sw { width: 34px; height: 34px; } #arena .panel .item .swi { font-size: 18px; } #arena .panel .item .ic { font-size: 22px; line-height: 34px; }
 }
 `;
 
@@ -65,6 +80,10 @@ export interface PanelHooks {
   volumes(music: number, sfx: number): void;
   /** Coins changed (the lobby shows the balance). */
   changed(): void;
+  /** The player's nickname (auto-generated; editing it is optional and lives in settings). */
+  nickname?: { get(): string; set(name: string): string; reroll?(): string; locked?: boolean };
+  /** Settings → "Delete my data" (absent: no such row, e.g. on portals). */
+  deleteData?: () => void;
 }
 
 export class ArenaPanels {
@@ -104,9 +123,11 @@ export class ArenaPanels {
       owns(id) ? `<span class="pr own">${L('已拥有', 'Owned')}</span>` : gift ? `<span class="pr gift">${L(...GIFT_LABEL[gift])}</span>` : `<span class="pr coins">◎ ${cost}</span>`;
     const poor = (id: string, cost: number, gift?: GiftRule) => (!owns(id) && (gift || p.coins < cost) ? ' poor' : '');
     const skins = SKINS.map((s) => {
-      const sw = s.shell === null ? 'linear-gradient(135deg,#e8781a,#2f6fb8)' : hex(s.shell);
+      const sw = s.shell === null ? 'linear-gradient(135deg,#e8781a,#2f6fb8)' : s.pattern ? LIVERY_SWATCH[s.pattern] : hex(s.shell);
       const glow = s.glow !== undefined ? `, 0 0 0 3px ${hex(s.glow)}` : '';
-      return `<button class="item${poor(s.id, s.price, s.gift)}" data-id="${s.id}" data-gift="${s.gift ?? ''}" aria-pressed="${p.skin === s.id}"><i class="sw" style="background:${sw};box-shadow:inset 0 -8px 0 rgba(0,0,0,.25)${glow}"></i><span class="nm">${nm(s)}</span>${price(s.id, s.price, s.gift)}</button>`;
+      // Body kits and liveries show their emoji on the colour swatch: they change the machine's shape or paint.
+      const ic = s.icon ? `<span class="swi">${s.icon}</span>` : '';
+      return `<button class="item${poor(s.id, s.price, s.gift)}" data-id="${s.id}" data-gift="${s.gift ?? ''}" aria-pressed="${p.skin === s.id}"><i class="sw" style="background:${sw};box-shadow:inset 0 -8px 0 rgba(0,0,0,.25)${glow}">${ic}</i><span class="nm">${nm(s)}</span>${price(s.id, s.price, s.gift)}</button>`;
     }).join('');
     const horns = HORNS.map(
       (h) => `<button class="item${poor(h.id, h.price, h.gift)}" data-id="${h.id}" data-horn="1" aria-pressed="${p.horn === h.id}"><span class="ic">${HORN_ICON[h.id]}</span><span class="nm">${nm(h)}</span>${price(h.id, h.price)}</button>`,
@@ -230,14 +251,32 @@ export class ArenaPanels {
     const pct = (v: number) => `${Math.round(v * 100)}%`;
     this.el.innerHTML = `<div class="card" role="dialog" aria-label="${L('设置', 'Settings')}" style="width:min(480px,100%)">
       <div class="hd"><h2>⚙ ${L('设置', 'SETTINGS')}</h2><button class="x" aria-label="${L('关闭', 'Close')}">✕</button></div>
+      ${
+        !this.hooks.nickname
+          ? ''
+          : this.hooks.nickname.locked
+            ? `<div class="set">${L('昵称', 'Name')}<output class="nick" aria-live="polite"></output><button class="btn roll" data-a="roll" aria-label="${L('随机换一个昵称', 'Random name')}">🎲</button></div>`
+            : `<label class="set">${L('昵称', 'Name')}<input class="nick" maxlength="16" aria-label="${L('昵称', 'Name')}"><span></span></label>`
+      }
       <label class="set">${L('音乐', 'Music')}<input type="range" min="0" max="100" step="5" data-k="music" value="${Math.round(s.music * 100)}"><span>${pct(s.music)}</span></label>
       <label class="set">${L('音效', 'Sound FX')}<input type="range" min="0" max="100" step="5" data-k="sfx" value="${Math.round(s.sfx * 100)}"><span>${pct(s.sfx)}</span></label>
       <div class="set">${L('语言', 'Language')}<div class="langs"><button class="btn${lang === 'zh' ? ' primary' : ''}" data-lang="zh">中文</button><button class="btn${lang === 'en' ? ' primary' : ''}" data-lang="en">English</button></div><span></span></div>
       <div class="note">${L('键盘：W/S 前进倒车 · A/D 转向 · 鼠标转视角 · 空格冲刺 · 1–6 表情 · H 喇叭 · M 静音', 'Keys: W/S drive · A/D steer · mouse camera · SPACE dash · 1–6 emotes · H horn · M mute')}</div>
       <div class="links"><a href="${LEGAL}privacy.html" target="_blank" rel="noopener">${L('隐私政策', 'Privacy')}</a><a href="${LEGAL}terms.html" target="_blank" rel="noopener">${L('用户协议', 'Terms')}</a><a href="${LEGAL}credits.html" target="_blank" rel="noopener">${L('致谢', 'Credits')}</a></div>
+      ${this.hooks.deleteData ? `<div class="del"><button class="btn danger" data-a="delete">${L('删除我的数据', 'Delete my data')}</button></div>` : ''}
     </div>`;
     this.el.hidden = false;
     (this.el.querySelector('.x') as HTMLButtonElement).onclick = () => this.close();
+    const nick = this.el.querySelector('.nick') as HTMLInputElement | HTMLOutputElement | null;
+    if (nick && this.hooks.nickname) {
+      const hk = this.hooks.nickname;
+      nick.value = hk.get();
+      if (nick instanceof HTMLInputElement) nick.onchange = () => (nick.value = hk.set(nick.value));
+      const roll = this.el.querySelector('[data-a="roll"]') as HTMLButtonElement | null;
+      if (roll && hk.reroll) roll.onclick = () => (nick.value = hk.reroll!());
+    }
+    const del = this.el.querySelector('[data-a="delete"]') as HTMLButtonElement | null;
+    if (del) del.onclick = () => this.hooks.deleteData?.();
     this.el.querySelectorAll<HTMLInputElement>('input[type=range]').forEach((r) => {
       r.oninput = () => {
         const v = Number(r.value) / 100;

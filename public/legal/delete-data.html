@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="theme-color" content="#16181a" />
+<link rel="icon" type="image/png" sizes="32x32" href="../icons/favicon-32.png" />
+<style>
+  :root { color-scheme: dark; --bg: #16181a; --panel: #1e2124; --text: #e9e6e1; --muted: #a8a39b; --accent: #ffb347; --accent2: #e8781a; --line: #2e3236; }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.65 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 32px 16px 64px; }
+  header { border-bottom: 1px solid var(--line); padding-bottom: 18px; margin-bottom: 8px; }
+  .brand { display: flex; align-items: center; gap: 10px; color: var(--accent); font-weight: 800; letter-spacing: .12em; text-transform: uppercase; font-size: 13px; text-decoration: none; }
+  .brand img { width: 28px; height: 28px; border-radius: 7px; }
+  h1 { font-size: 30px; line-height: 1.2; margin: 18px 0 4px; }
+  h2 { font-size: 20px; margin: 34px 0 6px; color: #fff; }
+  h3 { font-size: 16px; margin: 22px 0 4px; color: var(--accent); }
+  p, li { color: var(--text); }
+  ul, ol { padding-left: 22px; }
+  li { margin: 4px 0; }
+  a { color: var(--accent); }
+  .meta { color: var(--muted); font-size: 14px; margin: 0; }
+  nav.lang { margin-top: 12px; font-size: 14px; }
+  nav.lang a { margin-right: 14px; }
+  .fill { background: rgba(255,179,71,.14); color: var(--accent); border: 1px dashed var(--accent2); border-radius: 4px; padding: 0 4px; font-weight: 600; white-space: nowrap; }
+  section.lang-block { border-top: 1px solid var(--line); margin-top: 40px; padding-top: 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; margin: 10px 0; }
+  th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; }
+  .note { background: var(--panel); border-left: 3px solid var(--accent2); padding: 10px 14px; border-radius: 4px; color: var(--muted); font-size: 14px; }
+  footer { margin-top: 48px; padding-top: 18px; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); }
+  footer a { margin-right: 14px; }
+  @media (max-width: 520px) { h1 { font-size: 25px; } table, thead, tbody, tr, th, td { display: block; } thead { display: none; } td { border: 0; padding: 2px 0; } tr { border-bottom: 1px solid var(--line); padding: 8px 0; } td:first-child { font-weight: 700; color: #fff; } }
+</style>
+<title>Delete your data · GROW EVERYTHING</title>
+<meta name="description" content="How to delete your GROW EVERYTHING account and data — in the app or by email. 如何删除您的账号和数据。" />
+</head>
+<body>
+<div class="wrap">
+<header>
+  <a class="brand" href="../game/"><img src="../icons/icon-192.png" alt="" />Grow Everything</a>
+  <h1>Delete your data <span style="color:var(--muted);font-weight:600">· 删除数据</span></h1>
+  <p class="meta">App: GROW EVERYTHING · Developer: ZHULE LI · Last updated: 2026-12-14</p>
+  <nav class="lang"><a href="#en">English</a><a href="#zh">简体中文</a></nav>
+</header>
+
+<section id="en" lang="en">
+<p>GROW EVERYTHING (iOS, Android and <a href="../game/">the web version</a>) creates an anonymous account automatically the first time you play. You can delete that account and all data linked to it at any time.</p>
+
+<h2>1. Delete in the app (immediate)</h2>
+<ol>
+  <li>Open GROW EVERYTHING and tap <strong>⚙ Settings</strong> (on the home screen, or in a room).</li>
+  <li>At the bottom, tap <strong>Delete my data</strong>.</li>
+  <li>Confirm twice: <strong>Continue</strong>, then <strong>Delete forever</strong>.</li>
+</ol>
+<p>Deletion needs an internet connection. When it is done the game restarts with a new anonymous player. If you are offline, nothing is deleted and the app tells you so — try again when you are online.</p>
+
+<h2>2. Request deletion by email</h2>
+<p>If you can no longer open the app (for example you uninstalled it), email <a href="mailto:cityhunters2025@gmail.com?subject=GROW%20EVERYTHING%20data%20deletion">cityhunters2025@gmail.com</a> with the subject “Data deletion”. Because your account is anonymous, please include the nickname you played under, your device (for example “iPhone 15” or “Pixel 8”) and roughly when you last played, so we can find your records. We may ask a follow-up question to make sure we delete the right account.</p>
+
+<h2>3. What is deleted</h2>
+<table>
+  <thead><tr><th>Data</th><th>What happens</th></tr></thead>
+  <tbody>
+    <tr><td>Anonymous account and player ID</td><td>Deleted.</td></tr>
+    <tr><td>Player profile: nickname, coins, equipped cosmetics, purchases record</td><td>Deleted.</td></tr>
+    <tr><td>Sessions, gameplay events and diagnostics (telemetry)</td><td>Deleted.</td></tr>
+    <tr><td>Your match submissions and coin grants</td><td>Deleted.</td></tr>
+    <tr><td>Your rows in other players’ match results</td><td>Unlinked from you: the result rows stay so the other players’ history is intact, but no longer carry your ID or name.</td></tr>
+    <tr><td>Online lobby / room directory entries</td><td>Deleted.</td></tr>
+    <tr><td>Data on your device (progress, unlocked levels, cosmetics, nickname, sound settings, sign-in session)</td><td>Cleared by the app when you delete in the app; removed when you uninstall the app.</td></tr>
+  </tbody>
+</table>
+<p>We keep nothing else about you: the game has no other account, email address or payment data.</p>
+
+<h2>4. How long it takes</h2>
+<p>In-app deletion is carried out immediately. Email requests are completed within <strong>30 days</strong> of receiving them; we will reply to confirm. Backups held by our database provider (Supabase) roll over and are overwritten within that period.</p>
+
+<p class="note">More about the data the game handles: <a href="privacy.html">Privacy Policy</a>.</p>
+</section>
+
+<section id="zh" class="lang-block" lang="zh-CN">
+<p>《GROW EVERYTHING》（iOS、Android 及<a href="../game/">网页版</a>）在您第一次游玩时会自动创建一个匿名账号。您可以随时删除该账号以及与之关联的所有数据。</p>
+
+<h2>一、在游戏内删除（立即生效）</h2>
+<ol>
+  <li>打开 GROW EVERYTHING，点 <strong>⚙ 设置</strong>（主页或房间里都有）。</li>
+  <li>在最下方点 <strong>删除我的数据</strong>。</li>
+  <li>连续确认两次：<strong>继续</strong>，然后 <strong>永久删除</strong>。</li>
+</ol>
+<p>删除需要联网。完成后游戏会以新的匿名身份重新开始。如果没有联网，不会删除任何数据，App 会提示您联网后再试。</p>
+
+<h2>二、通过邮件申请删除</h2>
+<p>如果您已经无法打开 App（例如已卸载），请发邮件到 <a href="mailto:cityhunters2025@gmail.com?subject=GROW%20EVERYTHING%20data%20deletion">cityhunters2025@gmail.com</a>，标题写“删除数据”。由于账号是匿名的，请注明您游玩时的昵称、设备型号（例如“iPhone 15”“小米 14”）以及大致最后游玩时间，以便我们找到相关记录。为确保删除的是正确的账号，我们可能会再向您确认。</p>
+
+<h2>三、删除哪些数据</h2>
+<table>
+  <thead><tr><th>数据</th><th>处理方式</th></tr></thead>
+  <tbody>
+    <tr><td>匿名账号与玩家 ID</td><td>删除。</td></tr>
+    <tr><td>玩家档案：昵称、金币、已装备外观、购买记录</td><td>删除。</td></tr>
+    <tr><td>会话、游戏事件与诊断数据（统计）</td><td>删除。</td></tr>
+    <tr><td>您提交的对局结果与金币发放记录</td><td>删除。</td></tr>
+    <tr><td>其他玩家对局结果中您的那一行</td><td>与您解除关联：为保留其他玩家的战绩，该行保留，但不再带有您的 ID 或昵称。</td></tr>
+    <tr><td>在线大厅 / 房间目录中的记录</td><td>删除。</td></tr>
+    <tr><td>您设备上的数据（进度、已解锁关卡、外观、昵称、声音设置、登录会话）</td><td>在 App 内删除时由 App 清除；卸载 App 时一并删除。</td></tr>
+  </tbody>
+</table>
+<p>除此之外我们不保存任何关于您的信息：游戏没有其他账号、邮箱或支付数据。</p>
+
+<h2>四、多久完成</h2>
+<p>在 App 内删除会立即执行。邮件申请在收到后 <strong>30 天内</strong> 完成，并回信确认。数据库服务商（Supabase）的备份会在此期间轮换覆盖。</p>
+
+<p class="note">关于本游戏处理的数据，详见<a href="privacy.html">隐私政策</a>。</p>
+<p class="meta">如中英文版本存在差异，以英文版本为准。</p>
+</section>
+
+<footer>
+  <a href="../game/">Play · 开始游戏</a><a href="privacy.html">Privacy · 隐私政策</a><a href="terms.html">Terms · 用户协议</a>
+</footer>
+</div>
+</body>
+</html>

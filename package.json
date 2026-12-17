@@ -18,17 +18,26 @@
     "art:review": "node tools/art-review.mjs",
     "inspect:game": "node tools/inspect-game.mjs",
     "build:portal": "tsc --noEmit && node tools/build-portal.mjs",
+    "build:native": "tsc --noEmit && node tools/build-portal.mjs native && npx cap sync",
+    "native:assets": "node tools/render-native-assets.mjs",
     "smoke": "node tools/arena-smoke.mjs",
     "perf": "node tools/perf-measure.mjs",
     "test:names": "node --experimental-strip-types --no-warnings tools/name-filter-test.mjs"
   },
   "dependencies": {
+    "@capacitor/android": "^8.6.0",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/core": "^8.6.0",
+    "@capacitor/haptics": "^8.0.2",
+    "@capacitor/ios": "^8.6.0",
+    "@capacitor/share": "^8.0.3",
     "@supabase/supabase-js": "^2.117.1",
     "qrcode-generator": "^1.5.2",
     "three": "^0.184.0",
     "yaml": "^2.8.0"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.6.0",
     "@playwright/test": "^1.56.1",
     "@types/three": "^0.184.1",
     "playwright": "1.56.1",
