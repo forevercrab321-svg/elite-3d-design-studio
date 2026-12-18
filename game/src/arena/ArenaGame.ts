@@ -715,7 +715,7 @@ export class ArenaGame {
       const diff = Math.atan2(Math.sin(want - a.heading), Math.cos(want - a.heading));
       turn = Math.abs(diff) <= tol ? 0 : THREE.MathUtils.clamp(diff, -turnRate * dt, turnRate * dt);
       a.heading += turn;
-      targetSpeed = mag * top * THREE.MathUtils.clamp(Math.cos(diff), 0.25, 1);
+      targetSpeed = mag * top * THREE.MathUtils.clamp(Math.cos(diff), 0.45, 1);
     } else mag = 0;
     a.turnVelocity = turn / dt / turnRate;
     if (a.dashTime > 0 && !stunned) targetSpeed = Math.max(targetSpeed, top) * MC.dash.speedMultiplier;
