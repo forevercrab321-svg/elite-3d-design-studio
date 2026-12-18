@@ -48,6 +48,7 @@ Single place for settled decisions (CLAUDE.md §19–20). Update on every approv
 | Element | Value | Approved on | Notes |
 | --- | --- | --- | --- |
 | Play orientation (mobile apps) | **Landscape only**: all game visuals, HUD, menus, QA viewports and store screenshots are designed and judged in landscape (844×390 / 800×360 phones, iPad landscape); no portrait layout | 2026-12-11 (Creative Director: "我们玩的视觉主要只以横屏为准") | Enforced by AndroidManifest `screenOrientation="sensorLandscape"` + `appCategory="game"` (keeps the lock on Android 16 large screens), iOS Info.plist landscape-only for iPhone and iPad, `tools/qa-native.mjs` landscape viewports |
+| Touch steering feel | `movementConfig`: `turnMassDrag 0.12`, `accelMassDrag 0.15`, `touchAlignOmega 6`, turn speed floor `cos(diff)` clamp 0.45 (ArenaGame.moveActor). Feel probe at mass 200000: turn90 0.32 s, turn180 0.70 s, launch 0.37 s | 2026-12-18 (Creative Director on TestFlight 1.0 (2): "手感 okay 了") | Re-run `node tools/feel/stick.mjs` (and `--mass 200000`) before any movement change; don't regress these numbers |
 
 ## Approved dimensions / proportions
 
