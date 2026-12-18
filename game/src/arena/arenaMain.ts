@@ -8,7 +8,7 @@ import { createChristmasFx } from '../world/christmasFx';
 import { isChristmas } from '../config/christmas';
 import { bakeSkyEnvironment, forgetSkyBakes } from '../art/environment';
 import { RenderPipeline } from '../art/postfx';
-import { installContextRecovery, installRenderGuards, type AppContext } from '../app';
+import { installContextRecovery, installErrorReporting, installRenderGuards, safeFrame, type AppContext } from '../app';
 import { FIXED_DT } from '../game/Game';
 import { LocalNet, RoomNet, SoloNet, type Net } from '../net/Net';
 import { SupabaseNet } from '../net/SupabaseNet';
@@ -90,6 +90,7 @@ export async function runArena(ctx: AppContext): Promise<void> {
     scene.environmentRotation.y = hdri?.rotationFor(city.palette.sunDirection) ?? 0;
     scene.environmentIntensity = city.palette.envIntensity;
   };
+  if (!testMode) installErrorReporting();
   if (!testMode)
     installContextRecovery(renderer, () => {
       hdriLost = true;
@@ -268,13 +269,13 @@ export async function runArena(ctx: AppContext): Promise<void> {
     const refocus = () => (focus = hubUi.focus());
     addEventListener('resize', refocus);
     resize();
-    renderer.setAnimationLoop((now) => {
+    renderer.setAnimationLoop(safeFrame('hub', (now) => {
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
       if (garage) garage.update(dt, focus.x, focus.y, innerWidth, innerHeight);
       else flyover(dt);
       render();
-    });
+    }));
     loaded();
     // [platform-room] CrazyGames can raise isInstantMultiplayer only after loadingStop (its QA
     // "Reload with Instant Multiplayer" does): watch it while the home is up and, once set, skip
@@ -679,7 +680,7 @@ export async function runArena(ctx: AppContext): Promise<void> {
     const adapt = installRenderGuards(renderer, () => pipeline!, resize);
     let last = performance.now();
     let acc = 0;
-    renderer.setAnimationLoop((now) => {
+    renderer.setAnimationLoop(safeFrame('arena', (now) => {
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
       acc += dt;
@@ -691,7 +692,7 @@ export async function runArena(ctx: AppContext): Promise<void> {
       if (me) audio?.update(Math.min(1, Math.abs(me.speed) / game!.topSpeed(me)), me.diameter, me.tier);
       render();
       adapt(dt);
-    });
+    }));
   } else render();
 
   // Test hooks (deterministic stepping in test mode; the transport stays asynchronous).
