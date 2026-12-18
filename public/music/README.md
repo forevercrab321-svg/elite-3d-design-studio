@@ -9,6 +9,7 @@ city, and `victory.mp3` instead of the synth fanfare when the local player finis
 | `newyork.mp3` | 纽约 | newyork take b, 116 BPM | 82.8 s |
 | `paris.mp3` | 巴黎 | paris take a, 139 BPM, 3/4 | 93.2 s |
 | `scrap.mp3` | 废料城 | scrap take b, 126 BPM | 45.7 s |
+| `christmas.mp3` | 圣诞小镇 | "Toy Workshop Christmas" (owner's Suno export, 2026-12-18, 41.7 s clip), 147 BPM | 26.1 s (16 bars; cut by spectral match, `MIN_LOOP` too short for the beat-grid search) |
 | `victory.mp3` | 第 1 名 | "Big Eater Champion" (victory take a), first 6.4 s + 1 s fade | — |
 
 Every city file is an exact loop: it is cut in whole 4-bar phrases on the song's beat grid and
