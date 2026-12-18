@@ -154,6 +154,24 @@
 
 ---
 
+## 8. 圣诞小镇（Christmas Village，2026-12-18） — 《雪橇空投》 → `christmas.mp3`
+
+用户要求：圣诞地图用专用的 Suno 曲子，其他城市的 Suno 曲子全部保留。旋律必须原创，不要套用任何现成圣诞歌（Jingle Bells、We Wish You a Merry Christmas 等都不要），只借圣诞的音色。
+
+- **Style**：`cute kawaii Christmas arcade instrumental, sleigh bells on every beat, glockenspiel and celesta lead, toy piano, music box sparkles, plucky pizzicato strings, springy boing bass, handclaps and soft snare, bright D major, 132 BPM, cozy snowy village, playful festive earworm with an original 2-bar call-and-answer hook, joyful and bouncy, loopable game music, instrumental`
+- **Exclude**：`vocals, singing, choir, Jingle Bells, Silent Night, sad, slow, dark, orchestral epic, dubstep, trap, lo-fi hiss`
+- **Structure**：
+  ```
+  [Intro: sleigh bells shake in, glockenspiel plays the hook alone]
+  [Hook: call and answer, 2 bars, repeat, toy piano answers]
+  [Hook: add boing bass, handclaps and sleigh bells]
+  [Bridge: music box twinkles, pizzicato strings bounce, little "ho-ho" brass stab]
+  [Hook: full band, happy and bright]
+  [Outro: hook once more, sleigh bells fade back to the start, clean loop point]
+  ```
+- 挑选标准：前 3 秒就有铃鼓和主旋律；整首没有明显的人声或合唱；速度稳（不要中途变速），方便剪成无缝循环。
+- 生成后导出 MP3，命名为 `christmas-a.mp3`、`christmas-b.mp3`……发给工作室，由工作室用 `tools/make-music-loops.py` 剪循环、统一音量，并把 `christmas` 加进 `AudioEngine.FILE_TRACKS`。
+
 ## 已采用的版本（2026-09-26）
 
 用户用 Suno 会员账号为每条提示词各生成了 a、b 两版。团队按「节拍稳不稳、能不能无缝循环、速度是否贴合提示词」挑选如下，想换哪一首直接说：
