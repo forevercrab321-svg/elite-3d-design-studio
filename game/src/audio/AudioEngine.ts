@@ -194,7 +194,7 @@ export class AudioEngine {
    * that is not there is a 404, which portal QA tools (CrazyGames) report as a missing resource.
    * Add the id here when you drop a new <id>.mp3 into public/music/.
    */
-  private static readonly FILE_TRACKS: ReadonlySet<string> = new Set(['shanghai', 'newyork', 'paris', 'scrap']);
+  private static readonly FILE_TRACKS: ReadonlySet<string> = new Set(['shanghai', 'newyork', 'paris', 'scrap', 'christmas']);
 
   private loadTrack(id: string): void {
     const req = ++this.trackReq;

@@ -33,8 +33,10 @@ import numpy as np
 FF = imageio_ffmpeg.get_ffmpeg_exe()
 SR = 44100
 OUT = Path(__file__).resolve().parent.parent / 'public' / 'music'
-BEATS_PER_BAR = {'shanghai': 4, 'newyork': 4, 'paris': 3, 'scrap': 4}
+BEATS_PER_BAR = {'shanghai': 4, 'newyork': 4, 'paris': 3, 'scrap': 4, 'christmas': 4, 'halloween': 4, 'halloween-hunt': 4}
 TARGET_LUFS = -14.0
+# Shortest loop accepted (s). Suno full songs are 1.5-4 min; a short export (e.g. a 40 s clip) needs MIN_LOOP=20.
+MIN_LOOP = float(__import__('os').environ.get('MIN_LOOP', '40'))
 
 
 def load(path):
@@ -124,7 +126,7 @@ def make_loop(src, city):
     for n in range(1, int(dur / phrase) + 1):
         end = start + n * phrase
         i = int(end * fps)
-        if end - start < 40 or end > dur - 5 or level[i:i + win].mean() < np.median(level) - 0.15:
+        if end - start < MIN_LOOP or end > dur - 5 or level[i:i + win].mean() < np.median(level) - 0.15:
             continue
         if abs(local_offset(o, ofps, p, ph, end - 8, end)) >= 0.02:
             continue

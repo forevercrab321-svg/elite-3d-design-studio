@@ -25,9 +25,9 @@ export const movementConfig = {
   baseTopSpeed: 3.4, // m/s at start diameter
   topSpeedExponent: 0.36, // top speed ∝ (d/d0)^0.36: faster in m/s, much slower in body lengths (mass reads as heavy)
   accelSeconds: 0.16, // time to top speed at start mass
-  accelMassDrag: 0.35, // accel time grows with ln(mass ratio): heavier = slower to spin up
+  accelMassDrag: 0.15, // accel time grows with ln(mass ratio): heavier = slower to spin up
   baseTurnRate: 11, // rad/s
-  turnMassDrag: 0.3, // turning gets heavier with ln(mass ratio)
+  turnMassDrag: 0.12, // turning gets heavier with ln(mass ratio)
   lateralGrip: 16, // how fast sideways slide is killed
   // Keyboard driving (W/S throttle, A/D steer). Joystick and AI keep driving towards a direction.
   steerRate: 2.9, // rad/s at full lock and start mass (heavier machines turn slower via turnMassDrag)
@@ -95,7 +95,7 @@ export const cameraConfig = {
   chaseAlignRate: 4,
   // Touch joystick: the camera re-centres behind the heading on a critically damped spring
   // (eases in and out, never overshoots). While the stick is released it scales with speed.
-  touchAlignOmega: 4.5, // rad/s natural frequency (≈ 0.75 s to re-centre after a 90° turn)
+  touchAlignOmega: 6, // rad/s natural frequency (≈ 0.55 s to re-centre after a 90° turn)
   touchAlignDelay: 0.8, // s after a camera drag before the spring takes over again
   // First-person camera (toggle V / 🎥): eye in the cab, FOV opens with speed.
   fpEyeHeight: 0.62, // × diameter above the ground

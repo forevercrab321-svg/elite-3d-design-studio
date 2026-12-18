@@ -154,6 +154,42 @@
 
 ---
 
+## 8. 圣诞小镇（Christmas Village，2026-12-18 v2：更有节日感、更欢快） — 《雪橇空投》 → `christmas.mp3`
+
+用户要求：圣诞地图用专用的 Suno 曲子，其他城市的 Suno 曲子全部保留；v2 要更有节日氛围、更欢快。旋律必须原创，不要套用任何现成圣诞歌，只借圣诞的音色和节奏（雪橇铃、钟声、管乐、摇摆节奏）。
+
+### 版本 A：圣诞大乐队（推荐，最热闹）
+- **Style**：`joyful festive Christmas big band swing instrumental, jingling sleigh bells driving every beat, bright brass section fanfare hits, tubular church bells and glockenspiel sparkle, celesta and toy piano lead, bouncy upright bass, swinging shuffle drums with brushes and handclaps, cheerful whistling hook, holiday magic, cozy snowy village celebration, original catchy 2-bar hook, D major, 140 BPM, happy, energetic, uplifting, loopable game music, instrumental`
+- **Exclude**：`vocals, singing, choir, lyrics, Jingle Bells, Silent Night, Last Christmas, sad, slow, minor key, dark, lo-fi, dubstep, trap`
+- **Structure**：
+  ```
+  [Intro: sleigh bells and a bright brass fanfare, church bells ring]
+  [Hook: glockenspiel and whistling play the catchy call-and-answer melody]
+  [Hook: full swing band joins, handclaps, sleigh bells on every beat]
+  [Bridge: celesta twinkles, brass "ho ho ho" stabs, playful drum fill]
+  [Hook: biggest and happiest, brass and bells together]
+  [Outro: fanfare, sleigh bells ring back into the hook, clean loop point]
+  ```
+
+### 版本 B：玩具工坊派对（更可爱、更像游戏）
+- **Style**：`super cheerful kawaii Christmas party instrumental, sleigh bells and jingle shakers everywhere, glockenspiel and music box lead, toy piano, ukulele strums, pizzicato strings, springy boing bass, bright handbells, claps and festive snare, Santa's toy workshop, playful and bouncy, original earworm hook, E major, 138 BPM, joyful holiday arcade game music, loopable, instrumental`
+- **Exclude**：同版本 A
+- **Structure**：
+  ```
+  [Intro: handbells and sleigh bells, music box plays the hook]
+  [Hook: toy piano and glockenspiel call and answer]
+  [Hook: ukulele, boing bass and claps join, very bouncy]
+  [Bridge: handbell cascade, pizzicato strings tiptoe, sleigh bells build up]
+  [Hook: everyone together, festive and happy]
+  [Outro: hook once more, bells ring into the loop]
+  ```
+
+### 挑选与交付
+- 每个版本生成 2–4 首，挑：前 2 秒就有铃铛和主旋律、全程大调欢快、没有人声或合唱、中途不变速。
+- 想更欢快时，在 Style 末尾加 `even more upbeat, celebratory, cheerful`，或把 BPM 提到 145。
+- 导出 MP3，命名 `christmas-a.mp3`、`christmas-b.mp3`……发给工作室，由工作室用 `tools/make-music-loops.py` 剪循环、统一音量，并把 `christmas` 加进 `AudioEngine.FILE_TRACKS`。
+- 用付费账号生成，截图保存生成记录（商用版权）。
+
 ## 已采用的版本（2026-09-26）
 
 用户用 Suno 会员账号为每条提示词各生成了 a、b 两版。团队按「节拍稳不稳、能不能无缝循环、速度是否贴合提示词」挑选如下，想换哪一首直接说：
