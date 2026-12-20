@@ -420,6 +420,7 @@ export class AudioEngine {
     for (let k = 0; k * 0.09 < dur; k++) {
       const at = k * 0.09 + Math.random() * 0.02;
       const env = Math.sin((Math.PI * (k * 0.09)) / dur) ** 0.7;
+      if (env < 1e-3) continue; // the silent first burst (sin 0): nothing to play
       const drift = 1 + 0.04 * (0.5 - k / (dur / 0.09));
       for (const r of [1, 1.47, 2.09]) this.partial(out, 'sine', [[0, 2650 * r * drift * (0.98 + Math.random() * 0.04)]], at, 0.035 * env, 0.002, 0.07 + Math.random() * 0.04);
       const n = this.noiseTo(out, 'highpass', 6000, 0.7, at, 0.05);
@@ -863,7 +864,9 @@ export class AudioEngine {
 
   private env(g: GainNode, t: number, peak: number, attack: number, decay: number): void {
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(peak, t + attack);
+    // exponentialRampToValueAtTime throws a RangeError on 0 (and on non-finite values): one such
+    // throw in the frame loop froze the iOS app on the first Christmas sleigh pass.
+    g.gain.exponentialRampToValueAtTime(Number.isFinite(peak) ? Math.max(0.0001, peak) : 0.0001, t + attack);
     g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay);
   }
 

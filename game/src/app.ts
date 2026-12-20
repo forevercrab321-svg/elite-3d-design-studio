@@ -64,8 +64,10 @@ const reported = new Set<string>();
 export function reportClientError(where: string, err: unknown): void {
   const e = err as { message?: string; stack?: string } | undefined;
   const msg = String(e?.message ?? err).slice(0, 64);
-  console.error(`[${where}]`, err);
+  // Log each distinct error once: a throw every frame must not flood the console (Capacitor
+  // forwards console output over the native bridge).
   if (reported.has(where + msg) || reported.size >= 8) return;
+  console.error(`[${where}]`, err);
   reported.add(where + msg);
   const at = (e?.stack ?? '').split('\n').find((l) => /\.js|\.ts/.test(l))?.trim().slice(0, 64) ?? '';
   void import('./backend/telemetry').then((t) => t.track('client_error', { where, msg, at })).catch(() => {});

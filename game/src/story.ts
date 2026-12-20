@@ -93,10 +93,10 @@ export function runStory(ctx: AppContext): void {
     renderer.setAnimationLoop(safeFrame('story', (now) => {
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
-      acc += dt;
+      acc = Math.min(acc + dt, 0.25);
       while (acc >= FIXED_DT) {
+        acc -= FIXED_DT; // consumed even if the step throws (see arenaMain)
         game.step(FIXED_DT);
-        acc -= FIXED_DT;
       }
       audio.update(Math.min(1, Math.abs(game.player.speed) / game.topSpeed()), game.player.diameter, game.player.tier);
       renderFrame();

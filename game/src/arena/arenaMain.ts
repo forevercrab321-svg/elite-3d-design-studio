@@ -683,10 +683,12 @@ export async function runArena(ctx: AppContext): Promise<void> {
     renderer.setAnimationLoop(safeFrame('arena', (now) => {
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
-      acc += dt;
+      // Cap the backlog (a stalled tab never fast-forwards seconds of play) and always consume the
+      // step even if tick() throws, so one bad tick costs one step, not a frozen round + a burst.
+      acc = Math.min(acc + dt, 0.25);
       while (acc >= FIXED_DT) {
-        tick(FIXED_DT);
         acc -= FIXED_DT;
+        tick(FIXED_DT);
       }
       const me = game?.local;
       if (me) audio?.update(Math.min(1, Math.abs(me.speed) / game!.topSpeed(me)), me.diameter, me.tier);
