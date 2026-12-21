@@ -732,7 +732,7 @@ export class Sleigh {
     for (const row of xg.slice(0, 64)) {
       if (!Array.isArray(row) || row.length < 8 || !row.every(num)) continue;
       const [id, kind, x, z, tr, slot, at, gain] = row as number[];
-      if (kind < 0 || kind > GOLDEN || Math.abs(x) > 5000 || Math.abs(z) > 5000) continue;
+      if (!Number.isInteger(kind) || kind < 0 || kind > GOLDEN || !(Math.abs(x) <= 5000) || !(Math.abs(z) <= 5000)) continue;
       seen.add(id);
       let gift = this.gifts.get(id);
       const fresh = !gift;

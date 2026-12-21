@@ -441,7 +441,7 @@ export class ArenaUi {
     this.lobby.innerHTML = `
       <div class="top">
         <div class="lead">${this.onHub ? `<button class="btn back glass" data-a="hub" aria-label="${L('返回主页', 'Back to home')}">← ${L('主页', 'Home')}</button>` : ''}<div class="bt"><div class="brand">GROW EVERYTHING</div><div class="title">${online || s.net.kind === 'room' ? L('房间', 'Room') : L('竞技场', 'Arena')}</div></div></div>
-        <div class="tools"><span class="chip hubcount" hidden><i></i><span></span></span><span class="chip coins" title="${L('金币', 'Coins')}">◎ ${prog.coins}</span><button class="btn icon" data-a="shop" aria-label="${L('商店', 'Shop')}">🛒<span class="lbl">${L('商店', 'Shop')}</span></button><button class="btn icon" data-a="lang" aria-label="${L('Switch to English', '切换到中文')}">${otherLangLabel()}</button><button class="btn icon" data-a="settings" aria-label="${L('设置', 'Settings')}">⚙</button>${this.onHub ? '' : `<button class="btn icon" data-a="story" aria-label="${L('剧情模式', 'Story')}">📖</button>`}</div>
+        <div class="tools"><span class="chip hubcount" hidden><i></i><span></span></span><span class="chip coins" title="${L('金币', 'Coins')}">◎ ${prog.coins.toLocaleString('en-US')}</span><button class="btn icon" data-a="shop" aria-label="${L('商店', 'Shop')}">🛒<span class="lbl">${L('商店', 'Shop')}</span></button><button class="btn icon" data-a="lang" aria-label="${L('Switch to English', '切换到中文')}">${otherLangLabel()}</button><button class="btn icon" data-a="settings" aria-label="${L('设置', 'Settings')}">⚙</button>${this.onHub ? '' : `<button class="btn icon" data-a="story" aria-label="${L('剧情模式', 'Story')}">📖</button>`}</div>
       </div>
       <div class="roomcard glass">
         <div class="rc-head">

@@ -19,7 +19,16 @@ const res = await p.evaluate(async (kinds) => {
   const { AudioEngine } = await import('/game/src/audio/AudioEngine.ts');
   const a = new AudioEngine();
   a.start();
+  for (let i = 0; i < 50 && a.ctx?.state !== 'running'; i++) await new Promise((r) => setTimeout(r, 20));
   const fails = [];
+  if (a.ctx?.state !== 'running') fails.push('AudioContext never reached running: cue checks would be vacuous');
+  // Per-frame update with degenerate inputs must not throw.
+  for (const v of [0, -1, 1e6, NaN, Infinity, -Infinity])
+    try {
+      a.update(v, v, 1);
+    } catch (err) {
+      fails.push(`update(${v}): ${err.message}`);
+    }
   let calls = 0;
   const vals = { golden: [false, true], cls: [0, 3, 5, 10], size: [0, 1, 20], level: [0, 0.01, 0.5, 1], high: [false, true], me: [false, true], horn: [0, 1, 2, 3] };
   for (const kind of [...new Set(kinds)])
@@ -35,6 +44,15 @@ const res = await p.evaluate(async (kinds) => {
         }
       }
     }
+  // While the context is suspended (mute / iOS interruption) cues must be dropped, not queued.
+  await a.ctx.suspend();
+  let made = 0;
+  const orig = a.ctx.createOscillator.bind(a.ctx);
+  a.ctx.createOscillator = () => (made++, orig());
+  for (let i = 0; i < 200; i++) a.handle({ kind: 'absorb', cls: 5, size: 3 });
+  a.ctx.createOscillator = orig;
+  if (made) fails.push(`suspended context still created ${made} oscillators for 200 absorbs`);
+  await a.ctx.resume();
   return { calls, fails: [...new Set(fails)].slice(0, 20), nFails: fails.length, kinds: [...new Set(kinds)].length };
 }, kinds);
 await b.close();

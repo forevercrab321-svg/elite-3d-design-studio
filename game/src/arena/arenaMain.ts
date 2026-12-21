@@ -8,7 +8,7 @@ import { createChristmasFx } from '../world/christmasFx';
 import { isChristmas } from '../config/christmas';
 import { bakeSkyEnvironment, forgetSkyBakes } from '../art/environment';
 import { RenderPipeline } from '../art/postfx';
-import { installContextRecovery, installErrorReporting, installRenderGuards, safeFrame, type AppContext } from '../app';
+import { installContextRecovery, installErrorReporting, installRenderGuards, reportClientError, safeFrame, type AppContext } from '../app';
 import { FIXED_DT } from '../game/Game';
 import { LocalNet, RoomNet, SoloNet, type Net } from '../net/Net';
 import { SupabaseNet } from '../net/SupabaseNet';
@@ -31,7 +31,7 @@ import type { CameraMode } from '../systems/CameraRig';
 import { addCoins, award, progress, unlockGift, useProgressStore } from './progress';
 import type { GiftRule } from '../config/cosmetics';
 import { createPlatform, NATIVE_BUILD, PORTAL_BUILD, PUBLIC_GAME_URL, type HapticMoment } from '../platform/Platform';
-import { confirmDialog } from '../ui/confirm';
+import { closeConfirm, confirmDialog } from '../ui/confirm';
 import { boot } from '../ui/boot';
 import type { CrazyGamesPlatform } from '../platform/CrazyGamesPlatform';
 
@@ -406,15 +406,18 @@ export async function runArena(ctx: AppContext): Promise<void> {
     deleteData: canDeleteData ? () => void runDeleteFlow() : undefined,
   });
   // Ads: silence the mix while one plays; solo rounds also freeze (online rounds cannot pause).
+  // Independent holds: the app in the background and the leave-round card each hold the round, so
+  // returning from the background never resumes a solo round behind a card that is still up.
   let adPaused = false;
-  portal.onPause = () => {
-    adPaused = true;
-    audio?.setAdHold(true);
+  const holds = new Set<'app' | 'confirm'>();
+  const setHold = (k: 'app' | 'confirm', on: boolean): void => {
+    if (on) holds.add(k);
+    else holds.delete(k);
+    adPaused = holds.size > 0;
+    audio?.setAdHold(adPaused);
   };
-  portal.onResume = () => {
-    adPaused = false;
-    audio?.setAdHold(false);
-  };
+  portal.onPause = () => setHold('app', true);
+  portal.onResume = () => setHold('app', false);
   ui.adsAvailable = portal.adsAvailable;
   ui.inviteUrl = () => (net instanceof SupabaseNet ? portal.inviteLinkAsync(net.room) : Promise.resolve(location.href));
   ui.onRevive = () => {
@@ -487,17 +490,21 @@ export async function runArena(ctx: AppContext): Promise<void> {
       return true;
     }
     if (ui.closeSheet()) return true; // lobby change-city / change-vehicle sheet
-    if (game && session.match.ph !== 'lobby') {
+    if (game && session.match.ph === 'results' && session.isHost()) {
+      session.toLobby(); // the round is over: back skips the results straight to the lobby
+      return true;
+    }
+    if (game && (session.match.ph === 'countdown' || session.match.ph === 'playing')) {
       ui.closeFan();
       const solo = net?.kind === 'solo';
-      portal.onPause?.(); // freezes a solo round and holds the audio while the card is up
+      setHold('confirm', true); // freezes a solo round and holds the audio while the card is up
       void confirmDialog({
         title: L('离开这一局？', 'Leave this round?'),
         body: session.isHost() ? (solo ? L('回到大厅，这一局不计成绩。', 'Back to the lobby; this round will not count.') : L('所有人回到大厅。', 'Everyone goes back to the lobby.')) : L('你会离开这个房间。', 'You will leave this room.'),
         yes: L('离开', 'Leave'),
         no: L('继续玩', 'Keep playing'),
       }).then((leave) => {
-        portal.onResume?.();
+        setHold('confirm', false);
         if (!leave) return;
         track('round_leave', { phase: session.match.ph, host: session.isHost() });
         if (session.isHost()) session.toLobby();
@@ -603,6 +610,7 @@ export async function runArena(ctx: AppContext): Promise<void> {
       if (game.hunt) audio?.setTheme(game.hunt.stage() === 'grow' ? game.city.id : 'halloween-hunt');
       ui.renderRound(game);
       if (session.match.ph === 'results' && shownResultsEp !== session.match.ep) {
+        if (closeConfirm()) setHold('confirm', false); // a leave-round card still up when the round ended
         shownResultsEp = session.match.ep;
         const standings = session.match.standings ?? game.standings();
         const me = standings.find((s) => s.id === session.selfId());
@@ -686,12 +694,21 @@ export async function runArena(ctx: AppContext): Promise<void> {
       // Cap the backlog (a stalled tab never fast-forwards seconds of play) and always consume the
       // step even if tick() throws, so one bad tick costs one step, not a frozen round + a burst.
       acc = Math.min(acc + dt, 0.25);
-      while (acc >= FIXED_DT) {
-        acc -= FIXED_DT;
-        tick(FIXED_DT);
+      // Simulation, audio and drawing fail independently: whatever throws, the frame is still drawn.
+      try {
+        while (acc >= FIXED_DT) {
+          acc -= FIXED_DT;
+          tick(FIXED_DT);
+        }
+      } catch (err) {
+        reportClientError('tick', err);
       }
-      const me = game?.local;
-      if (me) audio?.update(Math.min(1, Math.abs(me.speed) / game!.topSpeed(me)), me.diameter, me.tier);
+      try {
+        const me = game?.local;
+        if (me) audio?.update(Math.min(1, Math.abs(me.speed) / game!.topSpeed(me)), me.diameter, me.tier);
+      } catch (err) {
+        reportClientError('audio', err);
+      }
       render();
       adapt(dt);
     }));
