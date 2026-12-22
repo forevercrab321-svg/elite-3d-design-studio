@@ -7,6 +7,7 @@ import { createHalloweenFx } from '../world/halloweenFx';
 import { createChristmasFx } from '../world/christmasFx';
 import { isChristmas } from '../config/christmas';
 import { bakeSkyEnvironment, forgetSkyBakes } from '../art/environment';
+import { THIN_FADE } from '../art/surfaceShaders';
 import { RenderPipeline } from '../art/postfx';
 import { installContextRecovery, installErrorReporting, installRenderGuards, reportClientError, safeFrame, type AppContext } from '../app';
 import { FIXED_DT } from '../game/Game';
@@ -84,8 +85,9 @@ export async function runArena(ctx: AppContext): Promise<void> {
   // A WebGL context loss empties the HDRI's PMREM (prefiltered on the GPU): sky bakes from then on.
   let hdriLost = false;
   const envFor = (scene: THREE.Scene, city: CityDef) => {
-    // The daylight HDRI would light a night map like noon: Halloween Town and Christmas Village bake their own skies.
-    const hdri = isHalloween(city.id) || isChristmas(city.id) || hdriLost ? null : ctx.hdri;
+    // The HDRI is a golden-hour street: it lights a night map like noon and turns a clear day muddy yellow.
+    // Night maps and `ownSky` cities bake their own skies.
+    const hdri = isHalloween(city.id) || isChristmas(city.id) || city.palette.ownSky || hdriLost ? null : ctx.hdri;
     scene.environment = hdri?.texture ?? bakeSkyEnvironment(renderer, city.palette);
     scene.environmentRotation.y = hdri?.rotationFor(city.palette.sunDirection) ?? 0;
     scene.environmentIntensity = city.palette.envIntensity;
@@ -674,7 +676,8 @@ export async function runArena(ctx: AppContext): Promise<void> {
     g.sky.userData.uniforms.uTime.value = g.time;
     g.world.dressing.update(g.time, g.rig.distance * 0.85);
     g.camera.updateMatrixWorld();
-    g.world.cull(g.camera);
+    THIN_FADE.value = focus && !g.firstPersonActive() ? g.rig.distance * 0.95 : 0;
+    g.world.cull(g.camera, focus && !g.firstPersonActive() ? focus : null);
     pipeline.render();
   }
 

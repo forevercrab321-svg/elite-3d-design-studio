@@ -3,6 +3,9 @@ import { cameraConfig as C } from '../config/growth';
 
 export type CameraMode = 'third' | 'first';
 
+/** Camera swings tried when the view is blocked, smallest first. */
+const LIFTS = [0, 0.35, 0.7, 1] as const;
+
 /**
  * Scale-adaptive follow camera (design §23): distance, height and FOV all derive from
  * the collector's diameter and are eased, never snapped. Mouse drag orbits; without mouse
@@ -36,6 +39,8 @@ export class CameraRig {
   private readonly dir = new THREE.Vector3();
   private readonly origin = new THREE.Vector3();
   distance = 1;
+  /** 0..1: how far the camera has swung up over the machine because scenery blocks the view behind it. */
+  private lift = 0;
 
   constructor(readonly camera: THREE.PerspectiveCamera, private readonly occluders: THREE.Object3D[]) {}
 
@@ -99,12 +104,35 @@ export class CameraRig {
     // the diameter: a big machine next to a wall would otherwise put the camera inside its own body) (the look-ahead point sits
     // inside the wall when the player drives up to one) and stop in front of the first hit.
     const origin = this.origin.set(x, Math.max(0.15, diameter * 0.5), z);
+    // Scenery behind the machine: swing up over it instead of zooming into its back (a wall used to
+    // put the lens 0.75 diameters away, so the machine filled the screen). Smallest swing that clears.
+    const orbit = Math.hypot(dist, height - origin.y);
+    const base = Math.atan2(height - origin.y, dist);
+    const aim = (lift: number) => {
+      const e = base + (C.occludedPitchMax - base) * lift;
+      const flat = Math.cos(e) * orbit;
+      return this.dir.set(sin * flat, Math.sin(e) * orbit, cos * flat);
+    };
+    let wantLift = 0;
+    let best = -1;
+    for (const l of LIFTS) {
+      this.ray.set(origin, aim(l).normalize());
+      this.ray.far = orbit;
+      const clear = (this.ray.intersectObjects(this.occluders, false)[0]?.distance ?? orbit) / orbit;
+      if (clear > best + 0.1) {
+        best = clear;
+        wantLift = l;
+      }
+      if (clear > 0.85) break;
+    }
+    this.lift += (wantLift - this.lift) * (snap ? 1 : 1 - Math.exp(-(wantLift > this.lift ? C.liftSharpness : C.liftReturnSharpness) * dt));
+    this.desired.copy(origin).add(aim(this.lift));
     const dir = this.dir.copy(this.desired).sub(origin);
     const len = dir.length();
     this.ray.set(origin, dir.normalize());
     this.ray.far = len;
     const hit = this.ray.intersectObjects(this.occluders, false)[0];
-    if (hit) this.desired.copy(origin).addScaledVector(dir, Math.max(0.3, 0.75 * diameter, hit.distance - Math.max(0.3, 0.1 * diameter)));
+    if (hit) this.desired.copy(origin).addScaledVector(dir, this.stopAt(hit, len, diameter));
 
     // Pull in fast when something blocks the view (a hidden player is worse than a quick move),
     // ease back out at the normal rate.
@@ -119,7 +147,7 @@ export class CameraRig {
       this.ray.set(origin, toCam.normalize());
       this.ray.far = camLen;
       const block = this.ray.intersectObjects(this.occluders, false)[0];
-      if (block) this.camera.position.copy(origin).addScaledVector(toCam, Math.max(0.3, 0.75 * diameter, block.distance - Math.max(0.3, 0.1 * diameter)));
+      if (block && !block.object.userData.hideable) this.camera.position.copy(origin).addScaledVector(toCam, this.stopAt(block, camLen, diameter));
     }
     this.distance = this.camera.position.distanceTo(this.look);
     const fov = Math.min(C.fovMax, C.fovBase + C.fovPerMetre * diameter);
@@ -128,6 +156,15 @@ export class CameraRig {
       this.camera.updateProjectionMatrix();
     }
     this.camera.lookAt(this.look);
+  }
+
+  /**
+   * How far from the machine to stop for a hit. A standing structure the World can hide (its proxy is
+   * marked `hideable`) never pushes the lens closer than minView of the way: it steps aside instead.
+   */
+  private stopAt(hit: THREE.Intersection, len: number, diameter: number): number {
+    const near = Math.max(0.3, 0.75 * diameter, hit.distance - Math.max(0.3, 0.1 * diameter));
+    return hit.object.userData.hideable ? Math.max(near, len * C.minView) : near;
   }
 
   /**

@@ -1,3 +1,4 @@
+import { nearFade, THIN_FADE } from '../art/surfaceShaders';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Obb } from '../core/collision';
@@ -362,6 +363,7 @@ export function buildDressing(spec: DressingSpec): Dressing {
     ...(spec.scrapAlley ? [paint(new THREE.CylinderGeometry(0.035, 0.035, 3.1, 8).translate(4.3, CURB_HEIGHT + 1.55, -2.34), 0x6a6f74)] : []), // sign pole
   ];
   const bark = new THREE.MeshStandardMaterial({ name: 'MAT_TreeBarkSoil', vertexColors: true, roughness: 0.92 });
+  nearFade(bark, THIN_FADE);
   const trunkMesh = new THREE.Mesh(mergeGeometries(woodParts)!, bark);
   trunkMesh.name = 'DRESS_TreeTrunks';
   trunkMesh.castShadow = trunkMesh.receiveShadow = true;

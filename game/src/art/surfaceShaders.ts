@@ -81,7 +81,7 @@ export function weathering(material: THREE.Material, kind: WeatherKind, strength
             }
           }`,
         )
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.45, clamp(wWet, 0.0, 1.0));');
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.7, clamp(wWet, 0.0, 1.0)); // damp, not mirror-wet: 0.45 blew the sun out to white patches on the road');
   };
   const prevKey = material.customProgramCacheKey?.bind(material);
   material.customProgramCacheKey = () => `${prevKey ? prevKey() : ''}|weather-${kind}`;
@@ -173,7 +173,9 @@ export function interiorMapping(material: THREE.MeshStandardMaterial, room: Room
           col = lit ? blind * vec3(1.6, 1.25, 0.9) : blind;
         }`
         }
-        return col;
+        // Far windows are a few pixels wide: settle to the room's average so facades do not sparkle.
+        vec3 calm = ${room.shop ? 'vec3(0.2, 0.165, 0.12)' : '(lit ? vec3(0.34, 0.25, 0.15) : vec3(0.07, 0.075, 0.085))'};
+        return mix(col, calm, smoothstep(${room.shop ? '14.0, 45.0' : '30.0, 80.0'}, distance(p, cameraPosition)) * 0.85);
       }
       ` +
       shader.fragmentShader.replace(
@@ -266,21 +268,29 @@ export function snowSurface(material: THREE.Material, ground = false, cobble = f
  */
 export const NEAR_FADE = { value: 0 };
 
-export function nearFade(material: THREE.Material): THREE.Material {
+/**
+ * Same dissolve for thin static street furniture (tree trunks, lamp posts, signal poles): metres from
+ * the camera, set every frame from the follow distance so a pole never stands between lens and machine.
+ */
+export const THIN_FADE = { value: 0 };
+
+export function nearFade(material: THREE.Material, fade: { value: number } = NEAR_FADE): THREE.Material {
+  // Thin poles dissolve over a short band: a long one leaves a speckled pole across the machine.
+  const from = fade === THIN_FADE ? '0.8' : '0.55';
   const prev = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
     prev?.call(material, shader, renderer);
-    shader.uniforms.uNearFade = NEAR_FADE;
+    shader.uniforms.uNearFade = fade;
     shader.fragmentShader = 'uniform float uNearFade;\n' + shader.fragmentShader.replace(
       '#include <clipping_planes_fragment>',
       `#include <clipping_planes_fragment>
       if (uNearFade > 0.0) {
-        float keep = smoothstep(uNearFade * 0.55, uNearFade, length(vViewPosition));
+        float keep = smoothstep(uNearFade * ${from}, uNearFade, length(vViewPosition));
         if (keep < 1.0 && fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) >= keep) discard;
       }`,
     );
   };
   const prevKey = material.customProgramCacheKey?.bind(material);
-  material.customProgramCacheKey = () => `${prevKey ? prevKey() : ''}|nearfade`;
+  material.customProgramCacheKey = () => `${prevKey ? prevKey() : ''}|nearfade${from}`;
   return material;
 }

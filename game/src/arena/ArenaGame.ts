@@ -87,6 +87,8 @@ export interface Actor {
   tier: number;
   dashTime: number;
   dashCooldown: number;
+  /** Seconds a dash press is still remembered (it fires once the dash is ready). */
+  dashBuffer: number;
   lives: number;
   alive: boolean;
   eliminated: boolean;
@@ -154,6 +156,8 @@ export interface Standing {
 /** Compact wire form of one machine's state (presence). */
 export type WireState = [x: number, z: number, heading: number, diameter: number, speed: number, mass: number, lives: number, flags: number, kills: number, deaths: number, objects: number, tier: number, emote: number, emoteSeq: number];
 
+/** A dash only counts as a crash when it hits at least this squarely (cos of ~66°). */
+const CRASH_SQUARENESS = 0.4;
 const PULL_HOLD_RECLAIM = 1.5;
 
 
@@ -216,6 +220,8 @@ export class ArenaGame {
   private readonly rewardScale: readonly number[];
   /** Landmark parts (fixed per round). */
   private climaxParts: WorldObject[] = [];
+  /** Match time the last landmark part was taken (the next one unlocks landmarkGap() later). */
+  private climaxAt = -Infinity;
   private shadowExtent = 0;
   private readonly rand: () => number;
   private spectate = 0;
@@ -330,6 +336,7 @@ export class ArenaGame {
       tier: 1,
       dashTime: 0,
       dashCooldown: 0,
+      dashBuffer: 0,
       lives: A.lives,
       alive: true,
       eliminated: false,
@@ -633,7 +640,10 @@ export class ArenaGame {
       this.onEvent?.({ kind: 'dashReady' });
     }
     a.dashTime = Math.max(0, a.dashTime - dt);
-    if (dash && !stunned && a.dashCooldown <= 0) {
+    // Feel: a press just before the dash is ready (or while stunned) fires as soon as it is, instead of being lost.
+    a.dashBuffer = dash ? MC.dash.buffer : Math.max(0, a.dashBuffer - dt);
+    if (a.dashBuffer > 0 && !stunned && a.dashCooldown <= 0) {
+      a.dashBuffer = 0;
       a.dashTime = MC.dash.duration;
       a.dashCooldown = MC.dash.cooldown * a.vehicle.dashCooldown;
       this.effects.dust(a.x, a.z, a.diameter * 0.6, 4);
@@ -735,8 +745,11 @@ export class ArenaGame {
       if (!circleVsObb(a.x, a.z, r, o.obb, this.contact)) continue;
       a.x += this.contact.nx * this.contact.depth;
       a.z += this.contact.nz * this.contact.depth;
-      // Penalty: slamming a locked object at dash speed stuns and sheds mass.
-      if (a.dashTime > 0 && a.speed > this.topSpeed(a) * 1.2 && this.matchTime > a.stunUntil) {
+      // How squarely the machine drives into it: 1 = head-on, 0 = sliding along.
+      const into = (Math.sin(a.heading) * this.contact.nx + Math.cos(a.heading) * this.contact.nz) * Math.sign(a.speed);
+      // Penalty: slamming a locked object at dash speed stuns and sheds mass. A glancing touch slides
+      // on, and an open landmark between two pieces only blocks (it is about to be food again).
+      if (a.dashTime > 0 && into > CRASH_SQUARENESS && !(o.def.climax && this.landmarkOpen()) && a.speed > this.topSpeed(a) * 1.2 && this.matchTime > a.stunUntil) {
         a.stunUntil = this.matchTime + A.crashStunSeconds;
         const lost = Math.max(0, (a.mass - growthConfig.startMass) * A.crashMassLoss);
         this.setMass(a, a.mass - lost);
@@ -755,7 +768,6 @@ export class ArenaGame {
       } else {
         // Shed only the part of the speed that drives into the object: a head-on hit stops,
         // a glancing touch slides along it instead of sticking.
-        const into = (Math.sin(a.heading) * this.contact.nx + Math.cos(a.heading) * this.contact.nz) * Math.sign(a.speed);
         const cap = this.topSpeed(a) * (1 - Math.max(0, into));
         if (into > 0 && Math.abs(a.speed) > cap) a.speed = Math.sign(a.speed) * cap;
       }
@@ -782,6 +794,7 @@ export class ArenaGame {
   }
 
   private startPull(o: WorldObject, a: Actor): void {
+    if (o.def.climax) this.climaxAt = this.matchTime;
     o.state = 'pulled';
     o.owner = a.id;
     o.pullTime = 0;
@@ -1119,9 +1132,14 @@ export class ArenaGame {
     return this.matchTime >= A.landmarkOpenSeconds;
   }
 
-  /** Locked for now (a landmark part before it opens): solid and never eligible. */
+  /** Seconds until the next landmark part can be taken (0 = now; only meaningful once it is open). */
+  landmarkWait(): number {
+    return Math.max(0, this.climaxAt + A.landmarkSpanSeconds / Math.max(1, this.climaxParts.length) - this.matchTime);
+  }
+
+  /** Locked for now (a landmark part before it opens, or just after another was taken): solid and never eligible. */
   locked(o: WorldObject): boolean {
-    return !!o.def.climax && !this.landmarkOpen();
+    return !!o.def.climax && (!this.landmarkOpen() || this.landmarkWait() > 0);
   }
 
   /** Eligible to collect in the arena: the world's size rule plus the landmark lock. */

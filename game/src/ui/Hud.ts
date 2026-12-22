@@ -175,7 +175,7 @@ export class Hud {
     const t = growthConfig.tiers[tier - 1];
     this.panel.title = `${L(`${tier} 阶`, `Tier ${tier}`)} · ${L(t.nameZh, t.name)}`;
     const nc = nextClass === null ? null : SIZE_CLASSES[nextClass];
-    this.next.innerHTML = !nc ? `<em>${L('已达最大体型', 'Max size')}</em>` : `${L('下一级', 'Next')} · <em>${L(nc.labelZh, nc.label)}</em>`;
+    this.next.innerHTML = !nc ? `<em>${L('已达最大体型', 'Max size')}</em>` : `${L('下一级', 'Next')} · <em>${L(nc.labelZh, nc.label.split(' & ')[0])}</em>`;
     this.next.title = nc && nextMass !== null ? `${formatMass(nextMass)} ${nextMass >= 10000 ? 't' : 'kg'}` : '';
   }
 
