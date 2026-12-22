@@ -146,6 +146,11 @@ export class Input {
     target.addEventListener('lostpointercapture', up);
     if (matchMedia('(pointer: coarse)').matches) this.ensureTouchUi();
     target.addEventListener('contextmenu', (e) => e.preventDefault());
+    // iOS: claim the touch, or a held stick starts the system long press (text selection, loupe,
+    // Copy / Look Up menu). Pointer events still fire. Between rounds the browser keeps its default.
+    target.addEventListener('touchstart', (e) => {
+      if (e.cancelable && (this.active || !this.gated)) e.preventDefault();
+    }, { passive: false });
   }
 
   /**
