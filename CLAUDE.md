@@ -21,7 +21,7 @@ Every modeling decision must be intentional.
 > - `docs/skill-integration.md` — how the studio uses the installed `threejs-*` skills (§33)
 > - `docs/project-diagnosis.md` — current repository state (§32)
 > - `.claude/skills/studio-3d-design/SKILL.md` — the studio production workflow and commands (`npm run studio:check`)
-> - **Active project: GROW EVERYTHING** — browser game in `game/`; its brief is `game/CLAUDE.md` (game studio roles, milestones, pacing) and applies on top of this prompt for all game work
+> - **Active project: GROW EVERYTHING** — browser game in `game/`; its brief is `game/CLAUDE.md` (what the game is, what good feels like, how to check it) and applies on top of this prompt for all game work
 
 ---
 
@@ -482,19 +482,17 @@ Then begin production.
 
 ## 33 — SKILL INTEGRATION
 
-The studio workflow skill `studio-3d-design` is the entry point for all 3D work. The `threejs-game-skills` pack is installed at `.claude/skills/`, with its game-only skills set to manual invocation (see `docs/skill-integration.md` for the agent-to-skill mapping). For these and any future Skill:
+Entry points: `studio-3d-design` for 3D modeling, `game/CLAUDE.md` for GROW EVERYTHING. The skill inventory and which ones load automatically are in `docs/skill-integration.md`.
 
-1. Read the complete Skill documentation.
-2. Understand every available command and capability.
-3. Treat the Skill as an extension of the studio's production capabilities.
-4. Determine which agents should invoke which Skill functions.
-5. Integrate the Skill into the modeling pipeline.
-6. Prefer validated Skill workflows over improvised equivalents when they are clearly superior.
-7. Do not blindly invoke the Skill.
-8. Verify all Skill-generated output visually and technically.
-9. Record important workflow conventions in repository documentation.
+**Skills are references, not limits** (Creative Director, 2026-12-22). They hold knowledge, tools and tested recipes. The goal comes from the user, and the plan comes from your own judgment:
 
-The Skill does not replace design judgment. The Skill is a production tool used by this professional team. Where a Skill's default (e.g. game-oriented scope, `artifacts/` paths) conflicts with this prompt, this prompt and the user's instructions win.
+- Start from the outcome the user wants and how it will be checked. Load a skill when it adds something you do not already have, and read only the parts the task needs.
+- When you see a better approach than a skill's recipe, take it and say why in one line. A skill's style, step order or score never overrides the user, this prompt, or evidence from the running product.
+- Match the process to the task. A clear, small fix goes straight to root cause, fix and test. Use the full superpowers workflow (brainstorm, plan, parallel agents) when the work is large or ambiguous, or when the user asks for superpowers.
+- Check skill output in the real product, visually and technically, as you would your own work.
+- When a skill is wrong or stale for this repository, fix the skill in the same change.
+
+These never relax: locked elements, the user's approval for anything sent or published outside, no invented data, and no claim of completion without checking.
 
 ## 34 — QUALITY BAR
 

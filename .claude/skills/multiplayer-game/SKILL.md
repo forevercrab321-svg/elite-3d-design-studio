@@ -1,6 +1,7 @@
 ---
 name: "multiplayer-game"
 description: "Pragmatic patterns for building multiplayer games: matchmaking, tick loops, realtime state, interest management, and validation."
+disable-model-invocation: true
 ---
 
 # Multiplayer Game

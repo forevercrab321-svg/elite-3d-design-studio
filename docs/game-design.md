@@ -1,6 +1,6 @@
 # GROW EVERYTHING — Game Design
 
-Brief: [`game/CLAUDE.md`](../game/CLAUDE.md). Balance: [`progression.md`](progression.md). Status: **Phase 1 (greybox), 60-second prototype.**
+Brief: [`game/CLAUDE.md`](../game/CLAUDE.md). Balance: [`progression.md`](progression.md). Describes the original story-mode prototype; the live game is described in [`game/CLAUDE.md`](../game/CLAUDE.md).
 
 ## Design brief
 

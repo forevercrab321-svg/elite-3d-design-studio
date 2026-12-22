@@ -9,8 +9,9 @@ description: >
 
 # GROW EVERYTHING · 平台发行团队（ToB）
 
-> 2026-09-24 用户指令：**先做 ToB，ToC 暂停。** 目标是把游戏卖给各大游戏平台——拿到上架、分成或授权合同。
-> TikTok、达人、社群这些面向玩家的动作全部暂停，平台上线后需要冲数据时再由用户决定是否恢复。
+> **方向（2026-10-25 起，用户指令）：全力推已经部署好的平台，同时做 YouTube / TikTok 短视频。** ToB 上架与 ToC 引流并行，早前「ToC 暂停」的指令已作废。
+> 用户定过的调子：不一定要赢，要拍出所有有趣的事；拍人和情绪，不拍平淡录屏；1000 名玩家是内部目标，不对外说；零预算。
+> 本团队负责平台这一半：上架、分成或授权合同，以及上线后的经营。
 
 ## 激活后先做什么
 
@@ -19,13 +20,13 @@ description: >
    - `docs/business/sales/tob/pipeline.md`：每个平台在哪个阶段、下一步、谁负责
    - `docs/business/sales/tob/readiness.md`：技术合规逐项状态
    - `docs/business/sales/platforms/<平台>.md`：平台条款与 MEDDIC 档案（带出处）
-2. **判断任务属于哪个岗位**（下表），加载那个岗位的顾问 skill。
+2. **先自己判断该怎么做**，需要第二视角时再加载下表的顾问 skill。框架和平台的真实规则冲突时，以规则原文为准。
 3. **产出能直接交给平台的东西**：提交包、文案、邮件、报价条款对比、合规修复——不是泛泛建议。
 4. **对外动作一律先给用户确认**：注册账号、提交审核、发邮件、接受条款、签独占，全部由用户点头后执行。
 
 ## 团队编制
 
-| 岗位 | 负责什么 | 顾问 skill | KPI |
+| 岗位 | 负责什么 | 可参考的顾问 skill | KPI |
 | --- | --- | --- | --- |
 | **平台发行总监** Head of Platform Partnerships | 平台排序、独占与多平台的取舍、每周 pipeline 复盘、资源分配 | **`game-platform-bd-framework`**（首选）+ `top-sales-team-framework`（MEDDIC、pipeline 管理） | 已上线平台数、签约收入、平均上线周期 |
 | **平台 BD 经理** Partner BD | 每个平台建档、找对接人、首封邮件和跟进（写成 Gmail 草稿，由用户发送）、推进审核 | **`game-platform-bd-framework`** + `alex-hormozi-perspective`（把我们的提案讲成对方的收益） | 提交数、审核通过率、回复率 |

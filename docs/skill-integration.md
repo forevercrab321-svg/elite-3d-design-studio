@@ -3,12 +3,28 @@
 | | |
 | --- | --- |
 | Source | https://github.com/majidmanzarpour/threejs-game-skills |
-| Pinned commit | `e5f301d548bb18c530afbece78cd25082f4cda9c` (2026-09-05) |
+| Pinned commit | `def2d5b2525bde4cfc1a4f4be33049f7a09c60c9` (2026-12-10) |
 | License | MIT — copy at `.claude/skills/THREEJS-GAME-SKILLS-LICENSE` |
 | Installed to | `.claude/skills/` (project scope; Claude Code auto-discovers these in every session on this repo) |
 | Install method | upstream `install.sh --claude` with `CLAUDE_SKILLS_DIR=.claude/skills` |
 
-To update: clone upstream, re-run `CLAUDE_SKILLS_DIR=$PWD/.claude/skills ./install.sh --claude --force`, review the diff, bump the pinned commit above, then **re-apply the local modifications below** (the installer overwrites them).
+To update: clone upstream, re-run `CLAUDE_SKILLS_DIR=$PWD/.claude/skills ./install.sh --claude --force`, review the diff, bump the pinned commit above, then re-apply any local modifications listed below.
+
+## How skills are used here (2026-12-22)
+
+The rule is in `CLAUDE.md` §33: skills are references, not limits. In practice:
+
+| Group | Skills | Loads |
+| --- | --- | --- |
+| Own workflow | `studio-3d-design`, `grow-sales-team`, `grow-platform-bd` | Automatically |
+| Three.js production | the ten `threejs-*` skills | Automatically |
+| Game craft | `game-feel`, `game-ui-ux`, `game-design-theory` | Automatically |
+| Advisors | `mrbeast-perspective`, `alex-hormozi-perspective`, the three `*-framework` skills, `nuwa` | Automatically, as a second opinion |
+| Generic packs for other stacks | `develop-web-game`, `game-developer`, `game-engine`, `game-ui-design`, `multiplayer-game` | Only when called by name (`disable-model-invocation: true`) |
+
+The last group teaches Codex scripts, Unity/Unreal, Phaser or RivetKit. Loading it automatically pushed work toward stacks and rituals this game does not use. The files stay for reference.
+
+When editing a skill: write the outcome, the constraints with their reasons, and how to check the result. Leave out what a capable model already knows, step-by-step scripts for judgment work, and capital-letter pressure. Keep facts only this project knows, and keep every approval, licence and safety rule.
 
 ## Studio entry point
 
@@ -16,7 +32,7 @@ To update: clone upstream, re-run `CLAUDE_SKILLS_DIR=$PWD/.claude/skills ./insta
 
 ## Local modifications to the vendored pack
 
-None currently. All nine skills are auto-invocable.
+None. All ten skills are auto-invocable.
 
 History: on 2026-09-22 the four game-only skills (director, gameplay, game UI, audio) were set to `disable-model-invocation: true`, so that design requests would not be pulled into a game workflow. On 2026-09-23 the Creative Director started **GROW EVERYTHING**, a browser game, so they were re-enabled. Pure modeling work still starts at `studio-3d-design`; game work follows `game/CLAUDE.md`.
 
@@ -24,18 +40,19 @@ History: on 2026-09-22 the four game-only skills (director, gameplay, game UI, a
 
 | Game need | Skill | Notes |
 | --- | --- | --- |
-| Design brief, core-loop contract, level plan, feel | `threejs-gameplay-systems` (`game-feel.md`, `physics-engine-selection.md`) | Brief is in `docs/game-design.md`. Physics ladder: custom collision now, Rapier in Phase 4 |
-| Bot playtest, screenshots, release checks | `threejs-qa-release` (`playtest-bot.md`) | Implemented as `tools/playtest.mjs` + `game/src/debug/bot.ts` |
+| Design brief, core-loop contract, level plan, feel | `threejs-gameplay-systems` (`game-feel.md`, `physics-engine-selection.md`) | Brief is `game/CLAUDE.md`. Physics is custom collision |
+| Bot playtest, screenshots, release checks | `threejs-qa-release` (`playtest-bot.md`) | Our own checks are listed in `game/CLAUDE.md`; the skill adds method, not a second harness |
 | Art pass, materials, lighting, scorecard | `threejs-aaa-graphics-builder` | Used 2026-09-23 (all four references read). Scorecard and metrics are in `docs/art-direction.md` |
 | Canvas pixel metrics + render budget | `threejs-qa-release/scripts/inspect-threejs-canvas.mjs` | Wrapped by `tools/inspect-game.mjs` (pre-warms the page; the inspector's 10 s readiness window is shorter than first-frame shader compile on the cloud CPU renderer). `@playwright/test@1.56.1` + `pngjs` added as dev deps for it |
-| HUD polish | `threejs-game-ui-designer` | Phase 6 |
+| HUD polish | `threejs-game-ui-designer`, `game-ui-ux` | Phone landscape first |
+| Signature effects (landmark collapse, gift drops, dash, eating) | `threejs-aaa-vfx-builder`, `game-feel` | Its "laws" are options for us: keep effects readable and cheap on a phone |
 | Hero assets (collector tiers, vehicles, warehouse) | `threejs-3d-generator` + `threejs-image-generator` | Needs `TRIPO_API_KEY` / `GEMINI_API_KEY`; output validated per `docs/asset-guidelines.md` |
-| Size-scaled SFX and layered music | `threejs-audio-generator` | Needs `ELEVENLABS_API_KEY`; Phase 6 |
-| FPS, draw calls, memory | `threejs-debug-profiler` | Phase 7, on a real GPU |
+| Size-scaled SFX and layered music | `threejs-audio-generator` | Needs `ELEVENLABS_API_KEY`. Music comes from Suno (`docs/music/suno-prompts.md`) |
+| FPS, draw calls, memory | `threejs-debug-profiler` | Headless numbers are relative; confirm on a real phone |
 
 ## What the pack is
 
-Nine skills built for **Three.js browser games**. Our studio is a 3D design and modeling studio, so the pack is used as the **real-time / web delivery toolchain** and asset-generation layer, not as the definition of our scope. The studio prompt in `CLAUDE.md` governs; skill defaults that assume "game" (core loop, HUD, scoring) apply only when the deliverable is actually interactive.
+Ten skills built for **Three.js browser games**. Our studio is a 3D design and modeling studio, so the pack is used as the **real-time / web delivery toolchain** and asset-generation layer, not as the definition of our scope. The studio prompt in `CLAUDE.md` governs; skill defaults that assume "game" (core loop, HUD, scoring) apply only when the deliverable is actually interactive.
 
 ## Agent → skill mapping
 
