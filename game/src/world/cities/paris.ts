@@ -15,7 +15,7 @@ const PARIS_SUNSET: Palette = {
   fogFar: 500,
   hemiSky: new THREE.Color(0xcdc4d6),
   hemiGround: new THREE.Color(0x7a6450),
-  hemiIntensity: 1.0,
+  hemiIntensity: 1.3,
   envIntensity: 1.05,
 };
 

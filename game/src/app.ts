@@ -55,6 +55,44 @@ export function installContextRecovery(renderer: THREE.WebGLRenderer, onRestored
 }
 
 /**
+ * Crash guard for a `setAnimationLoop` body. three.js schedules the next frame only after the
+ * callback returns, so a single uncaught throw (a rare race in a system, a bad network message)
+ * stops the loop for good: the picture freezes and input goes dead. The wrapped body logs the
+ * error once per message (telemetry `client_error`, first 8 per page) and the next frame runs.
+ */
+const reported = new Set<string>();
+export function reportClientError(where: string, err: unknown): void {
+  const e = err as { message?: string; stack?: string } | undefined;
+  const msg = String(e?.message ?? err).slice(0, 64);
+  // Log each distinct error once: a throw every frame must not flood the console (Capacitor
+  // forwards console output over the native bridge).
+  if (reported.has(where + msg) || reported.size >= 8) return;
+  console.error(`[${where}]`, err);
+  reported.add(where + msg);
+  const at = (e?.stack ?? '').split('\n').find((l) => /\.js|\.ts/.test(l))?.trim().slice(0, 64) ?? '';
+  void import('./backend/telemetry').then((t) => t.track('client_error', { where, msg, at })).catch(() => {});
+}
+
+export function safeFrame(where: string, body: (now: number) => void): (now: number) => void {
+  return (now) => {
+    try {
+      body(now);
+    } catch (err) {
+      reportClientError(where, err);
+    }
+  };
+}
+
+let globalsInstalled = false;
+/** Uncaught errors and rejections outside the loop (timers, network callbacks) go to telemetry too. */
+export function installErrorReporting(): void {
+  if (globalsInstalled) return;
+  globalsInstalled = true;
+  addEventListener('error', (e) => reportClientError('window', e.error ?? e.message));
+  addEventListener('unhandledrejection', (e) => reportClientError('promise', e.reason));
+}
+
+/**
  * Live-loop guard: adaptive quality (every 2 s under 28 fps lowers render scale by 0.25 down
  * to 1, then drops GTAO). Returns the per-frame hook.
  */

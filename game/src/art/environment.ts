@@ -28,6 +28,8 @@ export interface Palette {
   hemiGround: THREE.Color;
   hemiIntensity: number;
   envIntensity: number;
+  /** Light the map from its own sky instead of the (golden-hour) photograph: clear-day and night cities. */
+  ownSky?: boolean;
   /** Multiplier on the cloud deck's light (night skies: dim, cool clouds). Default white = unchanged. */
   cloudTint?: THREE.Color;
 }

@@ -190,7 +190,10 @@ export class EggValley {
       if (on !== this.ghosted.has(a.id)) this.ghost(a, on);
       if (on) a.ring.visible = a === g.local;
     }
-    if (this.backpack && this.by && !this.stealthed(g.byId.get(this.by)!)) this.dropBackpack();
+    if (this.backpack && this.by) {
+      const carrier = g.byId.get(this.by); // may have left the room (host migration / roster swap)
+      if (!carrier || !this.stealthed(carrier)) this.dropBackpack();
+    }
   }
 
   /** Swap a machine's materials for faint transparent copies (and back). */

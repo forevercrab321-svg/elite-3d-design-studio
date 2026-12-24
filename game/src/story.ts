@@ -4,7 +4,7 @@ import { bakeSkyEnvironment, forgetSkyBakes } from './art/environment';
 import { RenderPipeline } from './art/postfx';
 import { Bot } from './debug/bot';
 import { FIXED_DT, Game } from './game/Game';
-import { installContextRecovery, installRenderGuards, type AppContext } from './app';
+import { installContextRecovery, installRenderGuards, safeFrame, type AppContext } from './app';
 
 /** Story mode: Scrap City, single player, alley to warehouse (the MVP run). */
 export function runStory(ctx: AppContext): void {
@@ -90,13 +90,13 @@ export function runStory(ctx: AppContext): void {
       game.scene.environment = bakeSkyEnvironment(renderer);
       game.scene.environmentRotation.y = 0;
     });
-    renderer.setAnimationLoop((now) => {
+    renderer.setAnimationLoop(safeFrame('story', (now) => {
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
-      acc += dt;
+      acc = Math.min(acc + dt, 0.25);
       while (acc >= FIXED_DT) {
+        acc -= FIXED_DT; // consumed even if the step throws (see arenaMain)
         game.step(FIXED_DT);
-        acc -= FIXED_DT;
       }
       audio.update(Math.min(1, Math.abs(game.player.speed) / game.topSpeed()), game.player.diameter, game.player.tier);
       renderFrame();
@@ -108,7 +108,7 @@ export function runStory(ctx: AppContext): void {
         fpsFrames = 0;
         fpsTime = 0;
       }
-    });
+    }));
   } else {
     renderFrame();
   }

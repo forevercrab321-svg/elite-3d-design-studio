@@ -61,25 +61,26 @@ Generator rules:
 
 ## Step 3 — Specialist skills
 
-Use a specialist only when its output is better than working directly. Always read its `SKILL.md` and the references it names for the phase you are in.
+Work directly by default. Load a specialist when it holds something you lack (a provider API, a tested shader, a budget table), read only the references the task needs, and depart from its recipe when the design calls for something better.
 
 | Need | Skill | Studio caveat |
 | --- | --- | --- |
 | Premium materials, lighting, tone mapping, shaders, instancing/LOD, render budgets, visual scorecard | `threejs-aaa-graphics-builder` | Ignore game-only surfaces (HUD, pickups). Its scorecard complements the §15 reviews; it does not replace them |
 | Hero objects that procedural code cannot reach (vehicles, robots, sculptural pieces), text/image → 3D, format conversion | `threejs-3d-generator` | Needs `TRIPO_API_KEY`. Output is raw material: re-scale to real dimensions, re-origin, rename, then run QA |
 | Concept sheets, image-to-3D inputs, texture references, sky/background plates | `threejs-image-generator` | Needs `GEMINI_API_KEY` |
+| Signature effects: explosions, impacts, trails, shields, portals | `threejs-aaa-vfx-builder` | Its style rules are options; our effects stay readable at phone size |
 | Blank canvas, loading failures, performance profiling (draw calls, triangles, memory) | `threejs-debug-profiler` | — |
 | Production build and browser verification of an interactive web deliverable | `threejs-qa-release` | Only for interactive deliverables; `npm run studio:check` covers model review |
-| Interactive experience, configurator, walkthrough, or game | `threejs-game-director` (and gameplay / UI / audio siblings) | Not auto-invoked in this repo; call `/threejs-game-director` explicitly only when the Creative Director asks for interactivity |
+| Interactive experience, configurator, walkthrough, or game | `threejs-game-director` (and gameplay / UI / audio siblings) | For interactive work. GROW EVERYTHING starts from `game/CLAUDE.md` instead |
 
 Before any external generation: `bash .claude/skills/threejs-game-director/scripts/probe_asset_credentials.sh` (prints SET/MISSING only). Keys never enter the repo. Generated files go to `assets/models/<name>/`; job checkpoints to `artifacts/` (git-ignored).
 
-## Step 4 — Verify (never skip)
+## Step 4 — Verify
 
 1. `npm run studio:check`. It must exit 0.
 2. **Open and look at every PNG in `renders/review/`.** A passing script is not a passing model (§17). Check silhouette, proportion, contact with the ground, shadow direction against `lighting`, and scale against `REF_ScaleFigure_1750mm` and `REF_CalibrationCube_1m`.
 3. Read `renders/review/qa-report.json`. Fix every `error`. Each remaining `warning` needs either a fix or a written reason (a `userData` flag with a comment).
-4. Run the six reviews in `CLAUDE.md` §15 against the renders, then audit every REQUIRED item from Step 1.
+4. Judge the renders from the viewpoints in `CLAUDE.md` §15 and audit every REQUIRED item from Step 1. Scale the depth to the change: a parameter tweak needs the affected views, a new model needs all of them.
 5. Fix what the reviews find and repeat. Only then report, using DONE / IN PROGRESS / NEEDS REVIEW / BLOCKED (§29).
 
 The QA engine's detection was validated by fault injection: generic names, floating geometry, below-ground geometry, duplicated or coplanar geometry, mirrored transforms, open meshes, and unregistered systems are all caught. It does **not** judge design quality, detect self-intersections inside a single mesh, or check UV stretching. Those remain human-eye review items.

@@ -168,7 +168,8 @@ async function solo() {
   for (const g of gifts.values()) byPass.set(Math.floor(g.id / 8), [...(byPass.get(Math.floor(g.id / 8)) ?? []), g]);
   const counts = list.map((x) => (byPass.get(x.n) ?? []).filter((g) => g.kind !== 3).length);
   const skipped = await p.evaluate(() => [...window.__ARENA__.game().sleigh.skipped]);
-  ok(counts.every((c) => c >= 4 && c <= 6), `[solo] 4–6 gifts per pass [${counts.join(', ')}; skipped drops: ${skipped.length}]`);
+  // The round can end while Santa is still over the map: that last pass may have dropped fewer.
+  ok(counts.every((c, i) => c <= 6 && (c >= 4 || i === counts.length - 1)), `[solo] 4–6 gifts per pass [${counts.join(', ')}; skipped drops: ${skipped.length}]`);
   const goldenPasses = list.filter((x) => (byPass.get(x.n) ?? []).some((g) => g.kind === 3)).map((x) => x.n);
   ok(goldenPasses.length >= 1 && goldenPasses.every((n) => (n + 1) % 3 === 0), `[solo] a Golden Gift on every third pass [passes ${goldenPasses.join(', ')}]`);
   ok(bad.length === 0, `[solo] every landing spot is in bounds, on open ground, never inside a building or big prop${bad.length ? ` ${JSON.stringify(bad.slice(0, 3))}` : ''}`);

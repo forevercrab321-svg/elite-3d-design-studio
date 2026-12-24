@@ -22,13 +22,13 @@ description: |
      `docs/business/launch-checklist.md`（上线状态）、`docs/business/sales/`（本团队的工作记录，若存在）
    - 游戏里已有的埋点事件：`lobby_view`、`match_start`、`match_end`、`share_click`、`gift_unlock`、
      `ad_revive(_result)`、`ad_double(_result)`、`emote`（`game/src/arena/arenaMain.ts`）
-2. **判断任务属于哪个岗位**（下表），加载那个岗位的顾问 skill，用它的框架思考。
+2. **先自己想清楚这件事该怎么做**，再决定要不要顾问。下表的顾问 skill 是可选的第二视角，框架和我们的实际情况冲突时，以实际数据和用户的话为准。
 3. **产出能直接用的东西**：邮件、私信、报价单、活动方案、实验计划——不是泛泛的建议。
 4. **对外动作一律先给用户确认**：发邮件、发私信、改价格、上线活动、花钱投放，都由用户点头后再做。
 
 ## 团队编制
 
-| 岗位 | 负责什么 | 顾问 skill（先加载它） | 核心 KPI |
+| 岗位 | 负责什么 | 可参考的顾问 skill | 核心 KPI |
 | --- | --- | --- | --- |
 | **销售总监** Head of Revenue | 定目标和优先级、每周复盘、在岗位之间分配资源 | `top-sales-team-framework` | 月收入、D1/D7 留存、付费率、单用户收入 ARPDAU |
 | **平台发行 BD** | CrazyGames、Poki、itch.io、Newgrounds、Steam、TapTap、抖音/微信小游戏：申请、谈条件、按平台规范交付 | `game-sales-marketing-framework` + `top-sales-team-framework`（MEDDIC 管大客户） | 签约平台数、平台审核通过率、各平台 DAU 与分成收入 |
@@ -47,7 +47,7 @@ description: |
 4. 记录到 `docs/business/sales/weekly-YYYY-MM-DD.md`。
 
 ### 平台发行（BD）
-1. 按 `platform-strategy.md` 的阶段顺序推进：自有网页 → CrazyGames → Poki → Steam。
+1. 各平台当前状态以 `docs/business/sales/` 里日期最新的文件和 `release/README.md` 为准；用户已选多平台，不签网页独占。iOS 和 Android 的上架见 `docs/mobile/`。
 2. 每个平台建档：`docs/business/sales/platforms/<平台>.md`，记录要求、分成、联系人、状态、下一步。
 3. 用 MEDDIC 管每个平台的「交易」：衡量指标、决策人、决策标准、决策流程、痛点、内部支持者。
 4. 交付物：申请材料（截图、GIF、描述，中英双语）、SDK 集成清单（见 `game/src/platform/`）。

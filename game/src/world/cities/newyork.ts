@@ -5,18 +5,19 @@ import { makeCity } from './cityKit';
 
 /** Crisp clear Manhattan morning: high white sun, deep blue sky, long clean shadows. */
 const NY_MORNING: Palette = {
-  sunDirection: new THREE.Vector3(0.55, 0.55, 0.45).normalize(),
+  sunDirection: new THREE.Vector3(0.55, 0.75, 0.45).normalize(),
   sunColor: new THREE.Color(0xfff6e8),
-  sunIntensity: 3.6,
+  sunIntensity: 4.6,
   sky: { top: new THREE.Color(0x2f66b8), mid: new THREE.Color(0x7fb0e0), horizon: new THREE.Color(0xd9e6f0), ground: new THREE.Color(0x4d5157), sun: new THREE.Color(0xfffaf0) },
   clouds: -0.05,
   fog: new THREE.Color(0xc9d6e2),
   fogNear: 110,
   fogFar: 560,
-  hemiSky: new THREE.Color(0xc4d4e8),
-  hemiGround: new THREE.Color(0x5e5a55),
-  hemiIntensity: 0.8,
-  envIntensity: 1.1,
+  hemiSky: new THREE.Color(0xe8e6e0),
+  hemiGround: new THREE.Color(0x877c70),
+  hemiIntensity: 1.9,
+  envIntensity: 0.7,
+  ownSky: true,
 };
 
 /** Empire State Building (1:5): limestone podium halves → lower tower → setbacks → crown and mast. */

@@ -50,12 +50,14 @@ export const arenaConfig = {
    * Halloween Town has ~2× Paris's class 3–4 mass (11.4 t vs 5.9 t): its first half reached class
    * 5 at 44 s (leader) vs Paris 113 s. Class 3 × 0.35 and class 4 × 0.55 bring it to 94 s, and
    * classes 4–8 within ±20 % of Paris (tools/halloween-balance.mjs, 2026-10-02).
+   * New York is the leanest at class 2–4 (a new player had no car after a whole round and half the
+   * time nothing to eat nearby, audit 2026-12-22): those classes pay a little more there.
    * Christmas Village carries ~1.7× Paris's class-4 mass (6.7 t: stalls, lamps, reindeer, trains)
    * plus Santa's gift airdrop: the leader's first car came at 69 s vs Paris 109 s. Class 4 × 0.55
    * brings it back in line: every round still ends with the Giant Tree toppled at ~4.2 min
    * (tools/arena-balance.mjs, 2026-12-15; class 5 × 0.85 as well overshot by ~25 s).
    */
-  cityRewardScale: { scrap: [1, 1, 0.9, 0.3, 0.6], halloween: [1, 1, 0.9, 0.35, 0.55], christmas: [1, 1, 1, 1, 0.55] } as Readonly<Record<string, readonly number[]>>,
+  cityRewardScale: { newyork: [1, 1, 1.2, 1.4, 1.4], scrap: [1, 1, 0.9, 0.3, 0.6], halloween: [1, 1, 0.9, 0.35, 0.55], christmas: [1, 1, 1, 1, 0.55] } as Readonly<Record<string, readonly number[]>>,
   /** The machine that recycles the last landmark part gains this share of its mass. */
   landmarkBonus: 0.25,
   /** Penalty: slamming a locked object while dashing stuns and sheds mass. */
@@ -106,7 +108,7 @@ export const arenaConfig = {
    * behind the leader gains up to catchUpMax extra from objects, scaled by log(lead / mass) and
    * full at catchUpFullRatio; eating the current leader pays a bounty.
    */
-  catchUpMax: 1.6,
+  catchUpMax: 2.4,
   catchUpFullRatio: 12,
   leaderBounty: 0.25,
   /**
@@ -114,15 +116,21 @@ export const arenaConfig = {
    * shrink as (leaderDragFrom × second / mass) ^ leaderDragExp, never below leaderDragMin.
    * The leader still grows (and still wins), but the field stays in the race.
    */
-  leaderDragFrom: 2.5,
-  leaderDragExp: 0.5,
-  leaderDragMin: 0.35,
+  leaderDragFrom: 2,
+  leaderDragExp: 0.7,
+  leaderDragMin: 0.22,
   /**
    * Landmark opens at this match time (audit: it fell at a median 197 s, ending 23/24 rounds
    * early and handing the leader +25 % — as early as 73 s in Scrap City). Until then its parts
    * are solid to everyone; the final minute becomes a race to topple it.
    */
   landmarkOpenSeconds: 240,
+  /**
+   * Once open, the landmark comes down piece by piece: after a part is taken the rest is solid for
+   * landmarkSpanSeconds / (number of parts) seconds. Audit 2026-12-22: one giant inhaled the whole
+   * tower in 4–13 s, so every round ended at ~4:10 and nobody else could contest the last piece.
+   */
+  landmarkSpanSeconds: 26,
   /** Power-up crates (refill like other small props). */
   powerCount: 5,
   speedMul: 1.4,

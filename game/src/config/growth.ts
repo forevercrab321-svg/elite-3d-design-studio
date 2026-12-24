@@ -54,7 +54,7 @@ export const movementConfig = {
     fineTolerance: 0.18, // rad of heading error a resting light touch ignores (fades to 0 at fineTurn)
   },
   brakeFactor: 2.4, // S while rolling forward brakes this much harder than coasting
-  dash: { speedMultiplier: 2.1, duration: 0.28, cooldown: 1.1 },
+  dash: { speedMultiplier: 2.1, duration: 0.28, cooldown: 1.1, buffer: 0.25 },
 } as const;
 
 export const collectionConfig = {
@@ -86,6 +86,10 @@ export const cameraConfig = {
   fovMax: 64,
   followSharpness: 6,
   occludedSharpness: 24, // pull-in rate while scenery blocks the view (fast; easing out uses followSharpness)
+  occludedPitchMax: 1.36, // rad: steepest look-down when a wall is right behind the machine
+  minView: 0.72, // share of the follow distance kept when only a hideable building is in the way
+  liftSharpness: 5, // how fast the camera swings up over the machine …
+  liftReturnSharpness: 1.8, // … and settles back once the view behind is clear
   mouseYawPerPixel: 0.005,
   mousePitchPerPixel: 0.003,
   autoAlignDelay: 1.2, // s without mouse input before the camera swings behind the player

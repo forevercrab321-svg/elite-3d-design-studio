@@ -13,7 +13,6 @@ import { ArenaPanels, type PanelHooks } from './ArenaPanels';
 import { GE_TOKENS } from './uiTokens';
 import { autoName, GENERATED_NAMES_ONLY, reroll, shownName } from './autoName';
 import type { HubLike } from '../net/Hub';
-import type { WorldObject } from '../world/World';
 
 /**
  * Arena UI (DOM over the canvas): the waiting-room lobby, the in-round overlay and the results card.
@@ -307,12 +306,6 @@ export class ArenaUi {
   private boardKey = '';
   private boardRows = 0;
   private lmKey = '';
-  private lmLeft = -1;
-  private lmChangedAt = -1e9;
-  private lmNear = false;
-  private lmNearAt = -1e9;
-  private lmParts: WorldObject[] | null = null;
-  private lmFor: ArenaGame | null = null;
   private pwKey = '';
   private centerKey = '';
   private peak = 0;
@@ -441,7 +434,7 @@ export class ArenaUi {
     this.lobby.innerHTML = `
       <div class="top">
         <div class="lead">${this.onHub ? `<button class="btn back glass" data-a="hub" aria-label="${L('返回主页', 'Back to home')}">← ${L('主页', 'Home')}</button>` : ''}<div class="bt"><div class="brand">GROW EVERYTHING</div><div class="title">${online || s.net.kind === 'room' ? L('房间', 'Room') : L('竞技场', 'Arena')}</div></div></div>
-        <div class="tools"><span class="chip hubcount" hidden><i></i><span></span></span><span class="chip coins" title="${L('金币', 'Coins')}">◎ ${prog.coins}</span><button class="btn icon" data-a="shop" aria-label="${L('商店', 'Shop')}">🛒<span class="lbl">${L('商店', 'Shop')}</span></button><button class="btn icon" data-a="lang" aria-label="${L('Switch to English', '切换到中文')}">${otherLangLabel()}</button><button class="btn icon" data-a="settings" aria-label="${L('设置', 'Settings')}">⚙</button>${this.onHub ? '' : `<button class="btn icon" data-a="story" aria-label="${L('剧情模式', 'Story')}">📖</button>`}</div>
+        <div class="tools"><span class="chip hubcount" hidden><i></i><span></span></span><span class="chip coins" title="${L('金币', 'Coins')}">◎ ${prog.coins.toLocaleString('en-US')}</span><button class="btn icon" data-a="shop" aria-label="${L('商店', 'Shop')}">🛒<span class="lbl">${L('商店', 'Shop')}</span></button><button class="btn icon" data-a="lang" aria-label="${L('Switch to English', '切换到中文')}">${otherLangLabel()}</button><button class="btn icon" data-a="settings" aria-label="${L('设置', 'Settings')}">⚙</button>${this.onHub ? '' : `<button class="btn icon" data-a="story" aria-label="${L('剧情模式', 'Story')}">📖</button>`}</div>
       </div>
       <div class="roomcard glass">
         <div class="rc-head">
@@ -762,17 +755,13 @@ export class ArenaUi {
       text = d < 3 ? L('🎁 金色礼物就在这里！', '🎁 Golden Gift right here!') : L(`🎁 金色礼物 ${arrow} ${d} m`, `🎁 Golden Gift ${arrow} ${d} m`);
       cls = 'gift';
     } else if (g.hunt && g.phase === 'playing') {
-      text = stage === 'grow' ? L('🎃 距下半场', '🎃 Hunt starts in') : stage === 'chase' ? L('👻 活下去！', '👻 Survive!') : L('👻 它们来了……', '👻 They are coming…');
+      text = stage === 'grow' ? L('🎃 时间到就开始追杀', '🎃 At 0:00 they hunt you') : stage === 'chase' ? L('👻 活下去！', '👻 Survive!') : L('👻 它们来了……', '👻 They are coming…');
       cls = stage === 'grow' ? '' : 'hunt';
     } else {
       const total = g.climaxTotal();
       const leftN = g.climaxLeft();
       const name = L(g.city.climaxNameZh, g.city.climaxName.replace(/^the /, ''));
       const opensIn = A.landmarkOpenSeconds - g.matchTime;
-      if (leftN !== this.lmLeft) {
-        if (this.lmLeft >= 0) this.lmChangedAt = g.matchTime;
-        this.lmLeft = leftN;
-      }
       if (total > 0 && leftN > 0 && g.phase === 'playing') {
         if (opensIn > 0 && opensIn <= 20) {
           const t = Math.ceil(opensIn);
@@ -780,8 +769,11 @@ export class ArenaUi {
         } else if (opensIn <= 0 && opensIn > -8) {
           text = L(`🔓 ${name} 可以推倒了!`, `🔓 Topple ${name}!`);
           cls = 'open';
-        } else if (opensIn <= 0 && (g.matchTime - this.lmChangedAt < 4 || this.nearLandmark(g))) {
-          text = `🏛 ${name} ${total - leftN}/${total}`;
+        } else if (opensIn <= 0) {
+          // The race for the last piece: how many are down, and when the next one can be taken.
+          const wait = Math.ceil(g.landmarkWait());
+          text = `🏛 ${name} ${total - leftN}/${total}${wait > 0 ? L(` · 下一块 ${wait} 秒`, ` · next in ${wait}s`) : L(' · 抢下一块！', ' · grab the next piece!')}`;
+          cls = wait > 0 ? '' : 'open';
         }
       }
     }
@@ -793,19 +785,6 @@ export class ArenaUi {
     chip.hidden = !text;
     chip.textContent = text;
     chip.className = `lm glass${cls ? ` ${cls}` : ''}`;
-  }
-
-  /** Is the local machine near a standing landmark piece? (checked twice a second) */
-  private nearLandmark(g: ArenaGame): boolean {
-    if (g.matchTime - this.lmNearAt < 0.5) return this.lmNear;
-    this.lmNearAt = g.matchTime;
-    if (this.lmFor !== g) {
-      this.lmFor = g;
-      this.lmParts = g.world.objects.filter((o) => o.def.climax);
-    }
-    const me = g.local;
-    this.lmNear = !!me && me.alive && (this.lmParts ?? []).some((o) => o.state !== 'absorbed' && Math.hypot(o.x - me.x, o.z - me.z) < 30 + me.diameter * 4);
-    return this.lmNear;
   }
 
   /** Top-right: "#n / N" and the top 3 (my row highlighted, or appended when I am not in it). */
@@ -1376,12 +1355,6 @@ export class ArenaUi {
     this.cuAt = -1e9;
     this.boardKey = '';
     this.lmKey = '';
-    this.lmLeft = -1;
-    this.lmChangedAt = -1e9;
-    this.lmNear = false;
-    this.lmNearAt = -1e9;
-    this.lmParts = null;
-    this.lmFor = null;
     this.pwKey = '';
     this.centerKey = '';
     this.peak = 0;

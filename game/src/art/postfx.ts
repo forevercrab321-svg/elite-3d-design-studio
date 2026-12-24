@@ -76,6 +76,12 @@ export class RenderPipeline {
       this.composer.addPass(this.gtao);
     }
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.14, 0.35, 1.25);
+    // Cap what feeds the glow: the sun mirrored in a wall or windscreen is hundreds of times brighter
+    // than white, and blurring that uncapped washed the whole screen out (Paris / Shanghai start).
+    const highPass = this.bloom.materialHighPassFilter;
+    const capped = highPass.fragmentShader.replace(/(vec4 texel = texture2D\( tDiffuse, vUv \);)/, '$1\n texel.rgb = min( texel.rgb, vec3( 5.0 ) );');
+    if (capped === highPass.fragmentShader) console.warn('bloom cap not applied: three.js high-pass shader changed');
+    highPass.fragmentShader = capped;
     if (quality === 'medium') {
       // Bloom is a soft, low-strength glow: its mip chain at quarter resolution (instead of half)
       // is indistinguishable on a phone and halves the blur passes' fill cost.

@@ -11,6 +11,7 @@ metadata:
   scope: implementation
   output-format: code
   related-skills: 
+disable-model-invocation: true
 ---
 
 # Game Developer

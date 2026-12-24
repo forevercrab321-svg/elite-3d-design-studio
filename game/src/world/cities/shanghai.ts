@@ -3,20 +3,21 @@ import type { Palette } from '../../art/environment';
 import type { Placement } from '../scrapCity';
 import { makeCity } from './cityKit';
 
-/** Humid late afternoon over the Huangpu: soft warm sun, milky haze, a light cloud deck. */
+/** Clear late morning over the Huangpu: high soft sun, blue sky, light river haze (it used to be a milky backlight that whited out the start). */
 const SHANGHAI_HAZE: Palette = {
-  sunDirection: new THREE.Vector3(0.5, 0.42, -0.62).normalize(),
+  sunDirection: new THREE.Vector3(0.5, 0.85, -0.45).normalize(),
   sunColor: new THREE.Color(0xfff0dc),
-  sunIntensity: 3.1,
-  sky: { top: new THREE.Color(0x5f88b8), mid: new THREE.Color(0xa9c1d6), horizon: new THREE.Color(0xe6dccb), ground: new THREE.Color(0x5a5650), sun: new THREE.Color(0xfff4e0) },
+  sunIntensity: 4.2,
+  sky: { top: new THREE.Color(0x2f78c4), mid: new THREE.Color(0x86bce6), horizon: new THREE.Color(0xdcebf2), ground: new THREE.Color(0x5a5650), sun: new THREE.Color(0xfff4e0) },
   clouds: 0.08,
-  fog: new THREE.Color(0xcfd2cc),
-  fogNear: 90,
-  fogFar: 480,
-  hemiSky: new THREE.Color(0xc9d3dc),
-  hemiGround: new THREE.Color(0x6e665c),
-  hemiIntensity: 0.85,
-  envIntensity: 1.05,
+  fog: new THREE.Color(0xc6dbe8),
+  fogNear: 120,
+  fogFar: 600,
+  hemiSky: new THREE.Color(0xe6e6e2),
+  hemiGround: new THREE.Color(0x8c7f70),
+  hemiIntensity: 1.6,
+  envIntensity: 0.8,
+  ownSky: true,
 };
 
 /**

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { signTexture, type TextureKit } from './textures';
 import { createSignAtlas } from './signs';
-import { interiorMapping, nearFade, snowSurface, weathering } from './surfaceShaders';
+import { interiorMapping, nearFade, snowSurface, THIN_FADE, weathering } from './surfaceShaders';
 import type { Quality } from './postfx';
 
 /** Parameters only MeshPhysicalMaterial understands (dropped when the low tier folds it to standard). */
@@ -138,7 +138,7 @@ export class MaterialLibrary {
       rubber: std({ color: 0x1a1a1c, roughness: 0.9, metalness: 0, envMapIntensity: 0.35 }),
       tread: std({ color: 0xffffff, ...tex(kit.tread, 1.2), metalness: 0, envMapIntensity: 0.3 }),
       darkTrim: std({ color: 0x1f2123, roughness: 0.6, metalness: 0.1, envMapIntensity: 0.5 }),
-      glass: phy({ color: 0x1b2328, roughness: 0.05, metalness: 0.2, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.6 }),
+      glass: phy({ color: 0x3a4d5a, roughness: 0.06, metalness: 0.45, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.6 }),
       clearGlass: phy({ color: 0xcfd8de, roughness: 0.04, metalness: 0, transparent: true, opacity: 0.22, clearcoat: 1, envMapIntensity: 1.5, depthWrite: false }),
       sign: std({ map: signTexture('SCRAP CITY RECYCLING', '#e9e4d8', '#8a2f1f', 2048, 200, 'bold 150px system-ui, sans-serif'), roughness: 0.55, metalness: 0.05 }),
       citySign: citySignMaterial(),
@@ -226,6 +226,7 @@ export class MaterialLibrary {
     // Lived-in pass: world-space weathering on every surface family, fake rooms behind glass.
     for (const k of ['brick', 'darkBrick', 'plaster', 'concrete', 'curb'] as const) weathering(this.arch[k], 'wall');
     weathering(this.arch.metals, 'wall', 0.6);
+    for (const k of ['metals', 'steelDark', 'lampGlow', 'lantern', 'jackLantern'] as const) nearFade(this.arch[k], THIN_FADE);
     weathering(this.arch.skylineWindows, 'wall', 0.5);
     for (const k of ['asphalt', 'sidewalk', 'gravel', 'roofing', 'deadGrass', 'dirt'] as const) weathering(this.arch[k], 'ground');
     for (const r of ['paint', 'concreteProp', 'roofMetal', 'stone'] as const) weathering(this.roles[r], 'prop', 0.8);

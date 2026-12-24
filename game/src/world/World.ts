@@ -245,6 +245,7 @@ export class World {
         const proxy = new THREE.Mesh(new THREE.BoxGeometry(def.size[0], def.size[1], def.size[2]));
         proxy.position.set(p.x, baseY + def.size[1] / 2, p.z);
         proxy.rotation.y = p.yaw;
+        proxy.userData.hideable = true; // cull() stops drawing it while it stands between lens and machine
         proxy.updateMatrixWorld();
         this.occluders.push(proxy);
         this.structureProxies.set(obj, proxy);
@@ -544,8 +545,13 @@ export class World {
    * ~3 px on screen are hidden; beyond ~9 sizes away the simplified geometry is drawn.
    * Frustum culling per camera (view and shadow) is done by BatchedMesh itself.
    */
-  cull(camera: THREE.Camera): void {
+  cull(camera: THREE.Camera, focus: { x: number; z: number; diameter: number } | null = null): void {
     const cp = camera.position;
+    // A prop standing between the lens and the machine is not drawn (structures: the camera moves instead).
+    const fx = focus ? focus.x - cp.x : 0;
+    const fz = focus ? focus.z - cp.z : 0;
+    const fl2 = fx * fx + fz * fz;
+    const fTop = focus ? focus.diameter * 0.6 : 0;
     const hide = detail.hideSizes * detail.hideSizes;
     const farLarge = detail.lodLarge * detail.lodLarge;
     const farSmall = detail.lodSmall * detail.lodSmall;
@@ -557,7 +563,15 @@ export class World {
       const dy = o.y - cp.y;
       const dz = o.z - cp.z;
       const d2 = dx * dx + dy * dy + dz * dz;
-      const show = d2 < size * size * hide;
+      let show = d2 < size * size * hide;
+      if (focus && show && this.structureProxies.has(o)) {
+        if (d2 < (o.radius + size) * (o.radius + size) * 2 && segmentHitsBox(cp, focus.x, focus.diameter * 0.5, focus.z, o)) show = false;
+      } else if (focus && show && o.state === 'idle' && fl2 > 0.01) {
+        const t = (dx * fx + dz * fz) / fl2; // 0 = at the lens, 1 = at the machine
+        const side = Math.abs(dx * fz - dz * fx) / Math.sqrt(fl2);
+        const half = Math.min(o.radius, Math.max(o.obb.hx, o.obb.hz));
+        if (t > -0.1 && t < 0.72 && side < half * 0.8 && o.y + o.def.size[1] > cp.y + (fTop - cp.y) * Math.max(0, t)) show = false;
+      }
       const far2 = o.def.objectClass >= 5 ? farLarge : farSmall; // vehicles and up carry the heavy geometry: simplify sooner
       const lod = o.state === 'idle' && d2 > size * size * far2;
       if (show) visible++;
@@ -615,6 +629,29 @@ export class World {
 /** Broad-phase cell edge, metres: a few small props per cell, a car spans 1–2, a warehouse wall ~4. */
 const GRID_CELL = 8;
 const LOCKED_GREY = new THREE.Color(0x6d6e70);
+
+/** Does the line of sight from the camera to the machine pass through this object's box? (slab test) */
+function segmentHitsBox(cp: THREE.Vector3, tx: number, ty: number, tz: number, o: WorldObject): boolean {
+  const c = Math.cos(o.obb.yaw);
+  const s = Math.sin(o.obb.yaw);
+  const ax = (cp.x - o.obb.cx) * c - (cp.z - o.obb.cz) * s;
+  const az = (cp.x - o.obb.cx) * s + (cp.z - o.obb.cz) * c;
+  const bx = (tx - o.obb.cx) * c - (tz - o.obb.cz) * s;
+  const bz = (tx - o.obb.cx) * s + (tz - o.obb.cz) * c;
+  let t0 = 0;
+  let t1 = 0.95;
+  const slab = (a: number, b: number, lo: number, hi: number): boolean => {
+    const d = b - a;
+    if (Math.abs(d) < 1e-6) return a > lo && a < hi;
+    const u = (lo - a) / d;
+    const v = (hi - a) / d;
+    t0 = Math.max(t0, Math.min(u, v));
+    t1 = Math.min(t1, Math.max(u, v));
+    return t0 < t1;
+  };
+  return slab(ax, bx, -o.obb.hx, o.obb.hx) && slab(az, bz, -o.obb.hz, o.obb.hz) && slab(cp.y, ty, o.y, o.y + o.def.size[1]);
+}
+
 const byId = (a: WorldObject, b: WorldObject): number => a.id - b.id;
 
 function footprintRadius(def: ObjectType): number {

@@ -120,7 +120,7 @@ export class ArenaPanels {
     const p = progress();
     const nm = (x: { name: string; nameZh: string }) => L(x.nameZh, x.name);
     const price = (id: string, cost: number, gift?: GiftRule) =>
-      owns(id) ? `<span class="pr own">${L('已拥有', 'Owned')}</span>` : gift ? `<span class="pr gift">${L(...GIFT_LABEL[gift])}</span>` : `<span class="pr coins">◎ ${cost}</span>`;
+      owns(id) ? `<span class="pr own">${L('已拥有', 'Owned')}</span>` : gift ? `<span class="pr gift">${L(...GIFT_LABEL[gift])}</span>` : `<span class="pr coins">◎ ${cost.toLocaleString('en-US')}</span>`;
     const poor = (id: string, cost: number, gift?: GiftRule) => (!owns(id) && (gift || p.coins < cost) ? ' poor' : '');
     const skins = SKINS.map((s) => {
       const sw = s.shell === null ? 'linear-gradient(135deg,#e8781a,#2f6fb8)' : s.pattern ? LIVERY_SWATCH[s.pattern] : hex(s.shell);
@@ -136,7 +136,7 @@ export class ArenaPanels {
       (h) => `<button class="item${poor(h.id, h.price, h.gift)}" data-id="${h.id}" data-gift="${h.gift ?? ''}" aria-pressed="${p.hat === h.id}"><span class="ic">${h.icon}</span><span class="nm">${nm(h)}</span>${price(h.id, h.price, h.gift)}</button>`,
     ).join('');
     this.el.innerHTML = `<div class="card" role="dialog" aria-label="${L('商店', 'Shop')}">
-      <div class="hd"><h2>🛒 ${L('商店', 'SHOP')}</h2><span class="chip coins">◎ ${p.coins}</span><button class="x" aria-label="${L('关闭', 'Close')}">✕</button></div>
+      <div class="hd"><h2>🛒 ${L('商店', 'SHOP')}</h2><span class="chip coins">◎ ${p.coins.toLocaleString('en-US')}</span><button class="x" aria-label="${L('关闭', 'Close')}">✕</button></div>
       <div class="gifts">🎁 ${L('邀请好友一起玩，免费领取限定外观：分享链接送派对帽，和好友打完一局送「好友限定」涂装，4 人好友局送皇冠。', 'Invite friends for free exclusive looks: share your link for the Party Hat, finish a match with a friend for the Best Buddies skin, and a squad of 4 earns the Crown.')} <button class="btn primary" data-share="1">${L('分享邀请链接', 'Share invite link')}</button></div>
       <div class="h">${L('车身涂装', 'SKINS')}</div><div class="grid">${skins}</div>
       <div class="h">${L('帽子装饰', 'HATS')}</div><div class="grid">${hats}</div>

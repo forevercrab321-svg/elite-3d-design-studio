@@ -9,8 +9,8 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
  */
 export class CinematicOutputPass extends OutputPass {
   readonly grade = {
-    contrast: 1.08,
-    saturation: 1.06,
+    contrast: 1.1,
+    saturation: 1.22,
     shadowTint: new THREE.Color(0.98, 0.99, 1.02),
     highlightTint: new THREE.Color(1.04, 1.0, 0.94),
     vignette: 0.28,

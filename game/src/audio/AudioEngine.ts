@@ -1,3 +1,4 @@
+import { reportClientError } from '../app';
 import type { GameEvent } from '../game/Game';
 
 /**
@@ -297,6 +298,7 @@ export class AudioEngine {
   update(speed01: number, diameter: number, tier: number): void {
     this.tier = tier;
     if (!this.ctx || !this.motor) return;
+    if (!Number.isFinite(speed01) || !Number.isFinite(diameter)) return; // setTargetAtTime throws on NaN
     const t = this.ctx.currentTime;
     // Small machine whines (~180 Hz), city-scale machine growls (~35 Hz).
     const base = 190 / Math.pow(Math.max(0.35, diameter) / 0.35, 0.5);
@@ -310,6 +312,18 @@ export class AudioEngine {
   // ── Event sounds ────────────────────────────────────────────────────────────
   handle(e: GameEvent | FeelEvent): void {
     if (!this.ctx) return;
+    // While the context is suspended / interrupted (mute, iOS call / Siri / Control Center) its
+    // clock is frozen: every cue would be scheduled at the same instant and ~900 voices would
+    // blast at once on resume. Drop them (the horn preview may still start the context).
+    if (this.ctx.state !== 'running' && e.kind !== 'horn') return;
+    try {
+      this.play(e);
+    } catch (err) {
+      reportClientError('audio', err); // a bad cue must never cost the simulation step that fired it
+    }
+  }
+
+  private play(e: GameEvent | FeelEvent): void {
     switch (e.kind) {
       case 'absorb':
         if (e.cls <= 2) this.tick(e.size);
@@ -420,6 +434,7 @@ export class AudioEngine {
     for (let k = 0; k * 0.09 < dur; k++) {
       const at = k * 0.09 + Math.random() * 0.02;
       const env = Math.sin((Math.PI * (k * 0.09)) / dur) ** 0.7;
+      if (env < 1e-3) continue; // the silent first burst (sin 0): nothing to play
       const drift = 1 + 0.04 * (0.5 - k / (dur / 0.09));
       for (const r of [1, 1.47, 2.09]) this.partial(out, 'sine', [[0, 2650 * r * drift * (0.98 + Math.random() * 0.04)]], at, 0.035 * env, 0.002, 0.07 + Math.random() * 0.04);
       const n = this.noiseTo(out, 'highpass', 6000, 0.7, at, 0.05);
@@ -436,7 +451,7 @@ export class AudioEngine {
   private bus(level: number, cutoff = 20000): GainNode {
     const ctx = this.ctx!;
     const g = ctx.createGain();
-    g.gain.value = level;
+    g.gain.value = Number.isFinite(level) ? level : 0;
     if (cutoff < 20000) {
       const f = ctx.createBiquadFilter();
       f.type = 'lowpass';
@@ -863,7 +878,9 @@ export class AudioEngine {
 
   private env(g: GainNode, t: number, peak: number, attack: number, decay: number): void {
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(peak, t + attack);
+    // exponentialRampToValueAtTime throws a RangeError on 0 (and on non-finite values): one such
+    // throw in the frame loop froze the iOS app on the first Christmas sleigh pass.
+    g.gain.exponentialRampToValueAtTime(Number.isFinite(peak) ? Math.max(0.0001, peak) : 0.0001, t + attack);
     g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay);
   }
 
@@ -1119,10 +1136,21 @@ export class AudioEngine {
   private schedule(): void {
     const ctx = this.ctx!;
     const stepDur = 60 / ((this.theme?.bpm ?? 104) * this.tension) / 4;
+    // After a main-thread stall, skip the missed steps (keeping the bar phase) instead of playing
+    // them all at once in the past.
+    if (this.nextStepTime < ctx.currentTime) {
+      const n = Math.ceil((ctx.currentTime - this.nextStepTime) / stepDur);
+      this.step += n;
+      this.nextStepTime += n * stepDur;
+    }
     while (this.nextStepTime < ctx.currentTime + 0.12) {
-      if (!this.trackLive) {
-        if (this.theme) this.playThemeStep(this.theme, this.step % this.theme.steps, this.nextStepTime);
-        else this.playStep(this.step % 16, this.nextStepTime);
+      try {
+        if (!this.trackLive) {
+          if (this.theme) this.playThemeStep(this.theme, this.step % this.theme.steps, this.nextStepTime);
+          else this.playStep(this.step % 16, this.nextStepTime);
+        }
+      } catch (err) {
+        reportClientError('music', err);
       }
       this.step++;
       this.nextStepTime += stepDur;

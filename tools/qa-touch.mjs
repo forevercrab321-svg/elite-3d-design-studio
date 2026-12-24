@@ -43,6 +43,17 @@ for (let i = 0; i < 8; i++) await step(0.5);
 const thumb = { x: Math.round(W * 0.2), y: Math.round(H * 0.7) };
 const under = await p.evaluate(({ x, y }) => { const e = document.elementFromPoint(x, y); return e ? `${e.tagName.toLowerCase()}.${String(e.className).slice(0, 30)}` : null; }, thumb);
 ok(/^canvas/.test(under ?? ''), `the joystick thumb spot (${thumb.x}, ${thumb.y}) lands on the canvas [${under}]`);
+// iOS long press: a held stick must never select HUD text (Copy / Look Up menu); inputs stay editable.
+const sel = await p.evaluate(({ x, y }) => {
+  const bad = [...document.body.querySelectorAll('*')].filter((e) => !e.closest('input, textarea') && getComputedStyle(e).userSelect !== 'none').map((e) => e.tagName + '.' + e.className);
+  const i = document.body.appendChild(document.createElement('input'));
+  const input = getComputedStyle(i).userSelect;
+  i.remove();
+  const ev = new Event('touchstart', { bubbles: true, cancelable: true });
+  document.elementFromPoint(x, y).dispatchEvent(ev);
+  return { bad: bad.slice(0, 5), n: bad.length, input, claimed: ev.defaultPrevented };
+}, thumb);
+ok(sel.n === 0 && sel.input === 'text' && sel.claimed, `a held thumb cannot select text ${JSON.stringify(sel)}`);
 const before = await me();
 await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: thumb.x, y: thumb.y, id: 1 }] });
 for (let k = 1; k <= 6; k++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: thumb.x, y: thumb.y - k * 10, id: 1 }] });
