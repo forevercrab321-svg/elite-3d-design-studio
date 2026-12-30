@@ -4,7 +4,7 @@ import { EGG, HALLOWEEN as H } from '../config/halloween';
 import { EggGirlModel, type EggGirlState } from '../entities/EggGirlModel';
 import { createSeededRandom } from '../core/rng';
 import { L } from '../i18n';
-import { HORN } from './comedy';
+import { EMOTES, HORN } from './comedy';
 import type { Actor, ArenaGame } from './ArenaGame';
 
 /**
@@ -100,7 +100,8 @@ export class EggValley {
     for (const a of g.actors) {
       if (!a.alive || a.left || g.hunt?.caught.has(a.id)) continue;
       if (Math.hypot(a.x - this.x, a.z - this.z) > EGG.wakeRange + a.diameter * 0.5) continue;
-      if (a.emote === HORN && g.time < a.sayUntil) return a;
+      // The bubble must still be the horn: a later 💫 or burp also extends sayUntil.
+      if (a.emote === HORN && a.say === EMOTES[HORN] && g.time < a.sayUntil) return a;
     }
     return null;
   }
