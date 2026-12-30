@@ -32,7 +32,12 @@ When editing a skill: write the outcome, the constraints with their reasons, and
 
 ## Local modifications to the vendored pack
 
-None. All ten skills are auto-invocable.
+All ten skills are auto-invocable. Re-apply these after an upstream update:
+
+| Date | File | Change |
+| --- | --- | --- |
+| 2026-12-30 | `threejs-aaa-graphics-builder/references/authoring-recipes.md` → Hero character | Parts list replaced by the outcome, an originality check and the winding pitfall |
+| 2026-12-30 | `threejs-aaa-graphics-builder/SKILL.md` | Fixed eight-step workflow and reading order replaced by outcomes and checks; scoring only for premium claims |
 
 History: on 2026-09-22 the four game-only skills (director, gameplay, game UI, audio) were set to `disable-model-invocation: true`, so that design requests would not be pulled into a game workflow. On 2026-09-23 the Creative Director started **GROW EVERYTHING**, a browser game, so they were re-enabled. Pure modeling work still starts at `studio-3d-design`; game work follows `game/CLAUDE.md`.
 

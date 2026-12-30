@@ -20,23 +20,23 @@ Load each reference when entering that sub-task — do not load all four before 
 | `references/shader-cookbook.md` | writing PBR materials, `onBeforeCompile` surface shaders, skies, or `HalfFloatType` bloom post-processing (`three ^0.184`) |
 | `references/visual-scorecard.md` | scoring active-play screenshots or making any premium/AAA/showcase claim |
 
-For a broad graphics pass, start with `authoring-recipes.md` + `technical-art.md`, load `shader-cookbook.md` during material/post authoring, and load `visual-scorecard.md` when scoring. A narrow edit loads only its relevant reference; user style and scope always override recipe defaults.
+The recipes are starting points. When a stronger idea fits the brief, use it and judge the result in the running game. User style and scope override recipe defaults.
 
 ## Core rule
 
 Glow does not make primitives look AAA. Build authored forms first, then materials, then lighting, then effects — in that order.
 
-## Workflow
+## How to work
 
-1. Capture or inspect active-play screenshots on the target viewports when a playable scene exists.
-2. For an existing game, score the affected views and pick the weakest surfaces. For a new game, establish art direction, camera scale, material roles, and the hero target first; do not invent a before screenshot.
-3. Add the graphics architecture the game is missing: material library, procedural textures and decals, model factories, world prop kit, render pipeline, diagnostics.
-4. Choose a source per high-value surface: procedural Three.js, a `threejs-image-generator` reference or texture, a `threejs-3d-generator` model, or an image-to-3D hybrid chain. Run the credential probe when external generation is in scope.
-   Inspect the concept/model before dependent generation or rigging. Finish one representative playable scene with actual assets and feedback before expanding the content kit.
-5. Upgrade every weak visible surface, not only the hero: hazards, rewards, ground and track, foreground props, background layers, telegraphs, material variation.
-6. Add lighting, `RoomEnvironment` IBL, tone mapping, and selective `HalfFloatType` HDR render polish once authored forms exist.
-7. Delegate event-driven combat, ability, spell, weapon, shield, explosion, trail, and optical impact VFX to `threejs-aaa-vfx-builder` (keep lightweight pickup/state cues within budget for small arcade games).
-8. Re-score against the calibration anchors, citing the inspector's measured metrics. Keep going until every premium category is at least 2, or name the exact blocker.
+Decide the order and depth from the task; one weak character does not need a whole-game pass. What has to be true:
+
+- **Start from evidence.** Look at the current active-play view on the target device first. For a new game, settle art direction, camera scale and the hero target instead.
+- **Fix what the eye hits first.** Pick the weakest visible surfaces, not only the hero: hazards, ground, props and background count too.
+- **One representative scene before the kit.** Finish it with real assets and feedback, then expand.
+- **Check generated concepts and models** before rigging or building on them.
+- **Judge in the game,** at play size, moving, with the HUD on. A preview page flatters: labels cover faces and far enemies shrink to a few pixels.
+- **Combat, ability and optical effects** can go to `threejs-aaa-vfx-builder`; small state cues do not need it.
+- **For a premium or AAA claim,** score with `visual-scorecard.md`, cite measured metrics, and name what is still below 2.
 
 ## Asset sourcing
 
@@ -46,4 +46,4 @@ For animated assets inspect motion as well as silhouettes: locomotion, blend tra
 
 ## Report
 
-Score before and after with one line of evidence per category, the surfaces you upgraded, files changed, screenshots, renderer diagnostics against the budget table, generated asset paths and task IDs, and what is still weak. Include imported-asset diagnostics (scale, bounds, collision proxy, clips) when generated 3D was used.
+Before and after images, the surfaces you upgraded, files changed, scores if you scored, renderer diagnostics against the budget table, generated asset paths and task IDs, and what is still weak. Include imported-asset diagnostics (scale, bounds, collision proxy, clips) when generated 3D was used.

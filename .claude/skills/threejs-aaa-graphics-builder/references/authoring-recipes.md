@@ -54,17 +54,15 @@ A box with two cylinders and a glow is a placeholder, not a hero.
 
 ## Hero character
 
-Arena fighters, brawlers, platformers, stylized third-person.
+The result to reach: a player names the character from its outline at gameplay size, and it is nobody else's character. How to build it is open; these are the parts that decide it.
 
-- Body mass: torso, pelvis, head/helmet, limbs from tapered capsules and cylinders at custom scales.
-- Rig illusion: separate shoulders, elbows, knees, wrists, ankles, belt, backpack, armor plates.
-- Identity: visor, mask, hair or helmet crest, color-blocked silhouette, weapon or tool.
-- Animation-ready pivots: group limbs under named joints even when animation is procedural.
-- Material zones: skin, fabric, armor, metal, glass, emissive accents.
-- State cues: hit flash material, shield ring, attack trail socket, stamina/charge glow.
-- Collision proxy: capsule or cylinder independent of mesh detail.
+- **Idea before parts.** Write one sentence that joins a job or theme with a body ("a light bulb in a rubber coat"). A generic body in a costume stays generic at any polygon count.
+- **Contrast inside a cast.** Give each member a different mass (round / wide / thin), one oversized feature and its own colour block. Check them together, small and from behind: a chase camera shows backs and heads.
+- **Originality check.** Look at the finished face and ask who it resembles. A pale face with a stitched grin, or a muzzle mask, points at a known character whatever its name; change the feature. Store review looks at the shape, not the label.
+- **Motion that belongs to it.** One loose part per character (a hat that flops, a lantern that hangs plumb) says more than extra geometry.
+- **Technical floor.** Named joints with pivots, one mesh per rig segment with a group per material, collision independent of the mesh. Open surfaces need `DoubleSide` or an outward winding: a lathe profile that runs top to bottom faces inward and looks see-through.
 
-Stacked spheres with no costume, joints, or silhouette is a placeholder.
+Our worked example: `game/src/entities/hunterCastApp.ts`, about 30k triangles and 30 draw calls per character.
 
 ## Obstacle and enemy families
 
