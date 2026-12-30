@@ -28,7 +28,7 @@ No credentials or sample files are needed. The app runs in landscape.
 The app uses no payment processor, advertising SDK, third-party analytics SDK or AI service. Computer opponents are ordinary game logic running on the device.
 
 5. REGIONAL DIFFERENCES
-The app works the same in all regions where it is available. English is the default language and Simplified Chinese can be chosen in Settings. Seasonal maps follow the device date, not the region.
+The app works the same in all regions where it is available. English is the default language and Simplified Chinese can be chosen in Settings. All maps are available everywhere; in December the Christmas map is listed first, based on the device date.
 
 6. REGULATED INDUSTRY / THIRD-PARTY MATERIAL
 The app is not in a regulated industry. Third-party components: three.js, Supabase JS and Capacitor (MIT License) and one lighting image from Poly Haven (CC0). All characters, vehicles and maps in the app are our own designs; the three Halloween villains (Dr. Zap, The Midnight Chef, The Motel Keeper) are original characters. The music tracks were generated with Suno under our paid subscription, which grants commercial use.

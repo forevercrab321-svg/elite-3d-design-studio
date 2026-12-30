@@ -97,7 +97,7 @@ Each owner applies the shrink and revive to its own machine (as with mass today)
 | UI (EN / 中文, phone / tablet / desktop) | DONE | `tools/qa-halloween-ui.mjs` → `renders/review/qa/ui/`: no off-screen blocks, board clears the minimap; only transient banners overlap the feed on small phones |
 | Map (Halloween-only, 541 placements, classes 0–8) | DONE | `renders/review/halloween/*.jpg`; other cities hash-identical |
 | Villains (3 bosses, website and portals) | DONE | `renders/review/hunters/` |
-| Villains, app cast (3 original characters) | DONE, NEEDS CD REVIEW | `renders/review/hunters-app/`, store shot `05-hunt` |
+| Villains, app cast (3 original characters) | DONE, LOCKED 2026-12-30 | `renders/review/hunters-app/`, store shot `05-hunt` |
 | Atmosphere / VFX | DONE | `renders/review/halloween-fx/`, 8–10 draw calls |
 | Music / SFX | DONE (procedural); Suno tracks optional | `docs/music/suno-prompts.md` §7 |
 | Migration 0007 | DONE — applied to production (grow-everything, main) 2026-10-02; read-only check confirms 0005, 0006 and 0007 objects present | `bash tools/sql-security-test.sh`; CD's SQL Editor check |
