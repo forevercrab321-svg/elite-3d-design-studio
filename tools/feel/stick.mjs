@@ -14,14 +14,16 @@
 //              swerves away from the way it was facing (0° = "up" means straight ahead);
 //   jitter   — touch down at rest and wiggle 3 px (a resting thumb): heading change and metres moved.
 // The rivals are frozen far away and the machine is reset to the spawn for each scenario so
-// the numbers compare across builds.  `node tools/feel/stick.mjs [base] [--mass 2000]`
+// the numbers compare across builds.  `node tools/feel/stick.mjs [base] [--mass 2000] [--steer 0.7]` (steering sensitivity setting)
 import { chromium } from '@playwright/test';
 const args = process.argv.slice(2);
 const base = args.find((a) => a.startsWith('http')) ?? 'http://127.0.0.1:5195/game/';
 const mass = args.includes('--mass') ? Number(args[args.indexOf('--mass') + 1]) : 0;
+const steer = args.includes('--steer') ? Number(args[args.indexOf('--steer') + 1]) : 1;
 const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const ctx = await b.newContext({ viewport: { width: 640, height: 360 }, hasTouch: true, isMobile: true });
 const p = await ctx.newPage();
+await p.addInitScript((steer) => localStorage.setItem('grow-settings-v1', JSON.stringify({ steer })), steer);
 p.on('pageerror', (e) => console.log('PAGEERROR', e.message));
 await p.goto(`${base}?mode=arena&net=solo&test=1&quality=low&name=You&lang=en`);
 await p.waitForFunction(() => window.__ARENA__?.ready, null, { timeout: 180000 });

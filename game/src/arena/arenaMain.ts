@@ -33,6 +33,7 @@ import { addCoins, award, progress, unlockGift, useProgressStore } from './progr
 import type { GiftRule } from '../config/cosmetics';
 import { createPlatform, NATIVE_BUILD, PORTAL_BUILD, PUBLIC_GAME_URL, type HapticMoment } from '../platform/Platform';
 import { closeConfirm, confirmDialog } from '../ui/confirm';
+import { mountSteerSlider } from '../ui/steerSlider';
 import { boot } from '../ui/boot';
 import type { CrazyGamesPlatform } from '../platform/CrazyGamesPlatform';
 
@@ -505,6 +506,7 @@ export async function runArena(ctx: AppContext): Promise<void> {
         body: session.isHost() ? (solo ? L('回到大厅，这一局不计成绩。', 'Back to the lobby; this round will not count.') : L('所有人回到大厅。', 'Everyone goes back to the lobby.')) : L('你会离开这个房间。', 'You will leave this room.'),
         yes: L('离开', 'Leave'),
         no: L('继续玩', 'Keep playing'),
+        extra: { label: L('转向灵敏度', 'Steering'), mount: mountSteerSlider },
       }).then((leave) => {
         setHold('confirm', false);
         if (!leave) return;

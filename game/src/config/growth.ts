@@ -27,6 +27,7 @@ export const movementConfig = {
   accelSeconds: 0.16, // time to top speed at start mass
   accelMassDrag: 0.15, // accel time grows with ln(mass ratio): heavier = slower to spin up
   baseTurnRate: 11, // rad/s
+  steerSensitivityExp: 1.5, // joystick turn rate ∝ (player's sensitivity setting)^this: 11 rad/s is far above what a thumb needs, so a linear cut would barely be felt
   turnMassDrag: 0.12, // turning gets heavier with ln(mass ratio)
   lateralGrip: 16, // how fast sideways slide is killed
   // Keyboard driving (W/S throttle, A/D steer). Joystick and AI keep driving towards a direction.
