@@ -1170,21 +1170,22 @@ export class ArenaUi {
   private renderHunterTags(g: ArenaGame, host: HTMLElement, v: THREE.Vector3): void {
     const st = g.hunt?.stage();
     const on = !!g.hunt && (st === 'rise' || st === 'chase');
-    const band = Math.max(96, innerHeight * 0.2);
+    const band = 96; // just below the top HUD; resolveTags() clears the rest
     g.hunt?.hunters.forEach((h, i) => {
       const tag = this.tagEl(`hunter-${i}`, host, 'tag hunter');
       const me = g.local?.alive ? g.local : null;
       const dist = me ? Math.hypot(h.x - me.x, h.z - me.z) : Infinity;
-      v.set(h.x, HW.hunterHeight + 0.5, h.z).project(g.camera);
+      v.set(h.x, HW.hunterHeight + 0.95, h.z).project(g.camera);
       const onScreen = v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1;
       const [zh, en] = hunterName(h.def);
       let show = on && (onScreen || dist <= 45);
       if (show && onScreen) {
-        this.setTagText(tag, `☠ BOSS · ${L(zh, en)}`, '');
+        this.setTagText(tag, `💀 BOSS · ${L(zh, en)}`, '');
         // A boss is a threat: its label stays, but below the top HUD band (bosses at the horizon).
         this.onScreenTag(tag, ((v.x + 1) / 2) * innerWidth, Math.max(band + 24 + i * 22, ((1 - v.y) / 2) * innerHeight), 1000 - i);
       } else if (show) {
-        this.setTagText(tag, `☠ ${L(zh, en)} · ${Math.round(dist)} m`, '');
+        // Distance first: the pill is narrow and the name is what may be cut.
+        this.setTagText(tag, `💀 ${Math.round(dist)} m · ${L(zh, en.replace(/^The /, ''))}`, '');
         show = this.pinToEdge(tag, v);
       }
       if (tag.hidden === show) tag.hidden = !show;

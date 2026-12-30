@@ -35,7 +35,7 @@ Treat feedback as a symptom and fix the cause: "not dramatic enough" can be the 
 - **iOS WebKit differs from Chromium:** a long press selects text, audio unlocks only on certain gestures, and app switches interrupt audio. Headless tests cannot confirm these. Say so, and ask for a check on a real iPhone.
 - **Headless rendering is software.** Frame times compare before and after on one machine; they are never real FPS.
 - **The host simulates online rounds.** Validate what arrives over the wire, and test with `tools/net-room-test.mjs` when session or sync code changes.
-- **Names:** marketing, portal and mobile builds use neutral villain names; only the website keeps the originals.
+- **Villains:** marketing, portal and mobile builds use neutral villain names; only the website keeps the originals. The app also has its own original villain models (`hunterCastApp.ts`); the website's models never ship in it.
 - **Music:** keep every existing track when adding one. Suno tracks are licensed through the owner's membership.
 - **Portal rules:** a portal build carries only that portal's SDK, and no outside links or payments.
 - The stack is Vite, TypeScript and three.js with custom collision. There is no React or physics engine; add one only if a feature truly needs it.

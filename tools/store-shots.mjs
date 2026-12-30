@@ -363,7 +363,8 @@ async function halloween(lang) {
   await p.evaluate(() => window.__ARENA__.autopilot(false));
   // Villains on screen in front of the player (a chaser right behind the camera reads as nothing).
   const seen = (k, dmax) => `s.alive && G.hunt && G.hunt.stage() === "chase" && G.hunt.hunters.filter((h) => Math.hypot(h.x - G.local.x, h.z - G.local.z) < ${dmax} && __onScreen(h.x, 2, h.z, 0.8)).length >= ${k}`;
-  s = await runUntil(p, 340, seen(2, 35), 0.05, 'face');
+  s = await runUntil(p, 340, seen(2, 15), 0.05, 'face'); // close enough to read who they are on a store thumbnail
+  if (!s.hit) s = await runUntil(p, 345, seen(2, 35), 0.05, 'face');
   if (!s.hit) s = await runUntil(p, 350, seen(1, 45), 0.05, 'face');
   console.log(`  halloween ${lang} hunt @${s.t.toFixed(1)}s (hit ${s.hit}) alive ${s.alive}`);
   if (!s.hit) fail(`halloween ${lang}: no on-screen villain-near-player frame found`);

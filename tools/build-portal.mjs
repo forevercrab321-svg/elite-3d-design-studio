@@ -64,7 +64,7 @@ if (native) {
   // Store review: no villain real names and no horror wording that pushes the age rating (case-sensitive:
   // the internal id 'cannibal' stays).
   for (const f of readdirSync(resolve(out, 'assets')).filter((f) => f.endsWith('.js'))) {
-    const hit = readFileSync(resolve(out, 'assets', f), 'utf8').match(/Yang Yongxin|Hannibal|Norman Bates|杨永信|汉尼拔|诺曼|Cannibal|Psycho|食人魔|惊魂|戒网瘾/);
+    const hit = readFileSync(resolve(out, 'assets', f), 'utf8').match(/Yang Yongxin|Hannibal|Norman Bates|杨永信|汉尼拔|诺曼|Cannibal|Psycho|食人魔|惊魂|戒网瘾|院长/); // 院长: the badge of the website's villain models (hunterCastSite.ts)
     if (hit) throw new Error(`native build contains "${hit[0]}" (${f})`);
   }
   const mb = (readdirSync(out, { recursive: true }).map((f) => resolve(out, String(f))).filter((f) => statSync(f).isFile()).reduce((n, f) => n + statSync(f).size, 0) / 1048576).toFixed(2);

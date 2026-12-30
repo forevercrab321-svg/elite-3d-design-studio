@@ -30,6 +30,18 @@ These were confirmed with the Creative Director on 2026-10-02.
 | `cannibal` | 汉尼拔 / Hannibal | Dr. Cannibal / 食人魔医生 | Slicked-back hair, orange prison jumpsuit, white muzzle mask, maroon eyes, hands cuffed in front |
 | `motel` | 诺曼·贝茨 / Norman Bates | The Psycho Motel Keeper / 惊魂旅馆老板 | Lanky young man, cardigan under his mother's floral dress, grey bun wig, raised kitchen knife |
 
+### App cast (iOS / Android, 2026-12-30)
+
+The app build (`VITE_PORTAL=native`) has its own three characters, designed from scratch: no real person and no film character. Ids, reach, speed and height are the same, so app and website players share online rounds; each side sees its own cast. `tools/build-portal.mjs` fails if the website's models end up in the app bundle.
+
+| id | App name | Look | Silhouette / colour from the play camera |
+| --- | --- | --- | --- |
+| `shock` | Dr. Zap / 电击博士 | A living light bulb with a filament face in a yellow rubber coat, two Tesla coils on its back, sparking zap fork | Round bulb between two coils · yellow |
+| `cannibal` | The Midnight Chef / 午夜厨师 | Pot-bellied purple ghoul with bat ears, tusks and a curled moustache, a tall toque that flops as it runs, ladle of glowing soup, copper pot lid | Wide with a tall hat · white and purple |
+| `motel` | The Motel Keeper / 旅馆老板 | Lanky ghost bellhop with smoky whiskers and one gold tooth, giant room key held high, green lantern that swings from its hand | Thin with a raised key · burgundy and green |
+
+Code: `game/src/entities/hunterCastApp.ts` and `hunterCastSite.ts` hold the characters, `hunterKit.ts` the shared parts, `HunterModel.ts` the rig and motion. Review: `node tools/hunter-preview/shoot.mjs --cast app|site`, and in a round `node tools/halloween-shots.mjs --app`.
+
 ## Round timeline (Halloween map)
 
 All times are match seconds; the values live in `HALLOWEEN` in `game/src/config/halloween.ts`.
@@ -84,7 +96,8 @@ Each owner applies the shrink and revive to its own machine (as with mass today)
 | Egg Valley / 蛋之谷 | DONE | duo test (same spot on both pages, wake, stealth, +1/3); `tools/qa-halloween-edge.mjs` (honk-vs-catch frame, full 10 s stealth, guest honk); `tools/qa-egg-spots.mjs` (24 seeds reachable, never in the plaza) |
 | UI (EN / 中文, phone / tablet / desktop) | DONE | `tools/qa-halloween-ui.mjs` → `renders/review/qa/ui/`: no off-screen blocks, board clears the minimap; only transient banners overlap the feed on small phones |
 | Map (Halloween-only, 541 placements, classes 0–8) | DONE | `renders/review/halloween/*.jpg`; other cities hash-identical |
-| Villains (3 bosses) | DONE, NEEDS CD REVIEW | `renders/review/hunters/` |
+| Villains (3 bosses, website and portals) | DONE | `renders/review/hunters/` |
+| Villains, app cast (3 original characters) | DONE, NEEDS CD REVIEW | `renders/review/hunters-app/`, store shot `05-hunt` |
 | Atmosphere / VFX | DONE | `renders/review/halloween-fx/`, 8–10 draw calls |
 | Music / SFX | DONE (procedural); Suno tracks optional | `docs/music/suno-prompts.md` §7 |
 | Migration 0007 | DONE — applied to production (grow-everything, main) 2026-10-02; read-only check confirms 0005, 0006 and 0007 objects present | `bash tools/sql-security-test.sh`; CD's SQL Editor check |
