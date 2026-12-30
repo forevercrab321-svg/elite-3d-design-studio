@@ -595,7 +595,7 @@ export class ArenaUi {
     const s = this.session;
     if (!this.hub || s.net.kind !== 'online') return '';
     if (s.isHost())
-      return `<label class="tog pick" title="${s.pub ? L('房间显示在房间列表里；关掉 = 私密', 'Listed in the room list; untick = private') : L('不在房间列表里显示；勾上 = 公开', 'Not listed; tick = public')}"><input type="checkbox" id="arena-pub" ${s.pub ? 'checked' : ''}><span>${s.pub ? `🌐 ${L('公开房间', 'Public')}` : `🔒 ${L('私密房间', 'Private')}`}</span></label>`;
+      return `<label class="tog pick" title="${s.pub ? L('房间显示在房间列表里；关掉 = 私密', 'Listed in the room list; untick = private') : L('不在房间列表里显示；勾上 = 公开', 'Not listed; tick = public')}"><input type="checkbox" id="arena-pub" ${s.pub ? 'checked' : ''}><span>🌐 ${L('公开房间', 'Public room')}</span></label>`; // fixed label: an unticked "Private" box read as "not private"
     return `<span class="chip">${s.pub ? `🌐 ${L('公开房间', 'Public room')}` : `🔒 ${L('私密房间', 'Private room')}`}</span>`;
   }
 

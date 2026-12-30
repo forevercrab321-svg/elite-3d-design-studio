@@ -9,6 +9,7 @@ import { isChristmas, pickerOrder } from '../config/christmas';
 import { VEHICLES, VEHICLE_ORDER, type VehicleLook } from '../config/vehicles';
 import { skinById } from '../config/cosmetics';
 import { loadSettings, saveSettings } from '../settings';
+import { mountSteerSlider } from '../ui/steerSlider';
 import { progress } from './progress';
 import { ArenaPanels, type PanelHooks } from './ArenaPanels';
 import { GE_TOKENS } from './uiTokens';
@@ -624,6 +625,7 @@ export class HubUi {
       }
       <label class="set">${L('音乐', 'Music')}<span class="vol"><input type="range" min="0" max="100" step="5" data-k="music" value="${Math.round(s.music * 100)}"><span>${pct(s.music)}</span></span></label>
       <label class="set">${L('音效', 'Sound FX')}<span class="vol"><input type="range" min="0" max="100" step="5" data-k="sfx" value="${Math.round(s.sfx * 100)}"><span>${pct(s.sfx)}</span></span></label>
+      <div class="set">${L('转向灵敏度', 'Steering')}<span class="vol steer"></span></div>
       <div class="set">${L('语言', 'Language')}<div class="seg" role="radiogroup" aria-label="${L('语言', 'Language')}"><button role="radio" data-lang="zh" aria-checked="${lang === 'zh'}">中文</button><button role="radio" data-lang="en" aria-checked="${lang === 'en'}">English</button></div></div>
       ${this.hooks.onStory ? `<div class="set">${L('更多', 'More')}<span><button class="btn" data-n="story">📖 ${L('剧情模式', 'Story mode')}</button></span></div>` : ''}
       <div class="hint keys">${L('键盘：W/S 前进倒车 · A/D 转向 · 空格冲刺 · 1–6 表情 · H 喇叭 · V 视角', 'Keys: W/S drive · A/D steer · SPACE dash · 1–6 emotes · H horn · V camera')}</div>
@@ -646,10 +648,11 @@ export class HubUi {
         if (r.dataset.k === 'music') s.music = v;
         else s.sfx = v;
         (r.nextElementSibling as HTMLElement).textContent = pct(v);
-        saveSettings(s);
+        saveSettings({ music: s.music, sfx: s.sfx });
         this.hooks.volumes?.(s.music, s.sfx);
       };
     });
+    mountSteerSlider(body.querySelector('.steer') as HTMLElement);
     body.querySelectorAll<HTMLButtonElement>('[data-lang]').forEach((b) => {
       b.onclick = () => {
         if (b.dataset.lang !== lang) setLang(b.dataset.lang as 'zh' | 'en');

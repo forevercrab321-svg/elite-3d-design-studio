@@ -12,6 +12,9 @@ const CSS = `
 .ge-confirm .card { width: min(380px, 100%); padding: 18px 20px 16px; border-radius: var(--ge-r3); background: rgba(20,21,23,.97); box-shadow: 0 24px 60px rgba(0,0,0,.5); }
 .ge-confirm h3 { margin: 0 0 6px; font-size: 18px; font-weight: 900; letter-spacing: .04em; }
 .ge-confirm p { margin: 0 0 14px; color: var(--ge-muted); font-size: var(--ge-fs-sm); }
+.ge-confirm .extra { display: grid; grid-template-columns: auto minmax(0, 1fr) 44px; align-items: center; gap: 12px; margin: 0 0 12px; font-size: var(--ge-fs-sm); }
+.ge-confirm .extra input { width: 100%; height: 44px; margin: 0; accent-color: var(--ge-accent); }
+.ge-confirm .extra span { text-align: right; font-variant-numeric: tabular-nums; }
 .ge-confirm .row { display: flex; gap: 10px; }
 .ge-confirm button { flex: 1; min-height: 48px; border: 0; border-radius: var(--ge-r2); font: 800 15px system-ui, -apple-system, 'PingFang SC', sans-serif; }
 .ge-confirm .no { background: rgba(255,255,255,.1); color: var(--ge-ink); }
@@ -32,6 +35,8 @@ export interface ConfirmText {
   danger?: boolean;
   /** "yes" answers only after this long (ms): a double tap meant for the previous card cannot confirm this one. */
   armMs?: number;
+  /** Fills an extra row between the text and the buttons (the pause card's steering slider). */
+  extra?: { label: string; mount: (host: HTMLElement) => void };
 }
 
 /** Shows the card; resolves true for "yes". A second call while one is open answers the first with false. */
@@ -50,9 +55,14 @@ export function confirmDialog(t: ConfirmText): Promise<boolean> {
   el.className = 'ge-confirm';
   el.setAttribute('role', 'alertdialog');
   el.setAttribute('aria-label', t.title);
-  el.innerHTML = `<div class="card"><h3></h3>${t.body ? '<p></p>' : ''}<div class="row"><button type="button" class="no"></button><button type="button" class="yes"></button></div></div>`;
+  el.innerHTML = `<div class="card"><h3></h3>${t.body ? '<p></p>' : ''}${t.extra ? '<div class="extra"><b></b></div>' : ''}<div class="row"><button type="button" class="no"></button><button type="button" class="yes"></button></div></div>`;
   (el.querySelector('h3') as HTMLElement).textContent = t.title;
   if (t.body) (el.querySelector('p') as HTMLElement).textContent = t.body;
+  if (t.extra) {
+    const host = el.querySelector('.extra') as HTMLElement;
+    (host.querySelector('b') as HTMLElement).textContent = t.extra.label;
+    t.extra.mount(host);
+  }
   (el.querySelector('.no') as HTMLElement).textContent = t.no;
   const yes = el.querySelector('.yes') as HTMLButtonElement;
   yes.textContent = t.yes;

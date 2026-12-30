@@ -1,3 +1,4 @@
+import { steerSensitivity } from '../settings';
 import * as THREE from 'three';
 import { cameraConfig as C } from '../config/growth';
 
@@ -82,7 +83,7 @@ export class CameraRig {
       const drive = this.stickHeld ? 1 : THREE.MathUtils.clamp((speedRatio - 0.15) / 0.35, 0, 1);
       if (this.idle > C.touchAlignDelay && drive > 0) {
         // Closed-form critically damped step (stable for any dt, including hit-stop frames).
-        const w = C.touchAlignOmega * drive;
+        const w = C.touchAlignOmega * drive * Math.sqrt(steerSensitivity()); // calmer view at a low setting, but never far behind the machine
         const err = Math.atan2(Math.sin(this.yaw - heading), Math.cos(this.yaw - heading));
         const e = Math.exp(-w * dt);
         const tmp = (this.yawVel + w * err) * dt;

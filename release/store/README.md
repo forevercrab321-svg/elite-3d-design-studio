@@ -28,6 +28,7 @@ Simplified Chinese listing and the `en-*` set to English (U.S.). Upload them in 
 | Folder | Pixel size | Store slot |
 | --- | --- | --- |
 | `ios/6.9/` | 2868 × 1320 | App Store Connect: iPhone 6.9″ display (iPhone with Dynamic Island, large). App Store Connect scales these down for 6.3″ / 6.1″ and smaller iPhones |
+| `ios/6.3/` | 2622 × 1206 | App Store Connect: iPhone with Dynamic Island, medium display (6.1″ / 6.3″). **Listed as Required in Media Manager on 2026-12-29** (6.9″ is Optional there). Resized from `ios/6.9/`, not rendered by the script: redo it after a re-shoot |
 | `ios/6.5/` | 2688 × 1242 | App Store Connect: iPhone 6.5″ display (iPhone with Face ID, large). Optional when 6.9″ is uploaded. Kept so the smaller-phone layout is shown as rendered, not scaled |
 | `ios/ipad13/` | 2752 × 2064 | App Store Connect: iPad 13″ display. Required because the app runs on iPad |
 | `android/phone/` | 1920 × 1080 (16:9) | Play Console: Phone screenshots |

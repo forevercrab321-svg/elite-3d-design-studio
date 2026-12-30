@@ -22,6 +22,7 @@ import type { Cluster } from '../world/scrapCity';
 import type { ObjectTypeId } from '../config/objects';
 import { ArenaBot } from './ArenaBot';
 import { botSkill } from './progress';
+import { steerSensitivity } from '../settings';
 import { shownName } from './autoName';
 import { EMOTES, GooglyEyes, HORN, killQuip } from './comedy';
 import { hatById, hornById, skinById, type HornSound } from '../config/cosmetics';
@@ -674,7 +675,7 @@ export class ArenaGame {
     const response = Math.abs(steerIn) > Math.abs(a.steer) && Math.sign(steerIn) !== -Math.sign(a.steer) ? MC.steerResponse : MC.steerReturn;
     a.steer += (steerIn - a.steer) * Math.min(1, response * dt);
     const dashing = a.dashTime > 0 && !stunned;
-    const turnRate = ((MC.steerRate / (1 + MC.turnMassDrag * massLog)) * a.vehicle.turn) * (dashing ? MC.steerDashFactor : 1);
+    const turnRate = ((MC.steerRate / (1 + MC.turnMassDrag * massLog)) * a.vehicle.turn) * (dashing ? MC.steerDashFactor : 1) * steerSensitivity();
     // Rolling backwards steers like a car (nose swings the other way), blended in with reverse
     // speed so the turn never flips in a frame. Holding W never inverts (a bounce-back stays sane).
     const dir = throttle > 0 ? 1 : THREE.MathUtils.clamp(1 + (2 * a.speed) / (MC.reverseSteerBlend * top), -1, 1);
@@ -708,6 +709,7 @@ export class ArenaGame {
     // the stick centre swings the direction several degrees, and chasing it reads as wobble.
     let tol = 0;
     if (fine) {
+      turnRate *= steerSensitivity() ** MC.steerSensitivityExp;
       const m = Math.hypot(wx, wz);
       turnRate *= THREE.MathUtils.clamp(m / MC.stick.fineTurn, 0.3, 1);
       tol = MC.stick.fineTolerance * Math.max(0, 1 - m / MC.stick.fineTurn);

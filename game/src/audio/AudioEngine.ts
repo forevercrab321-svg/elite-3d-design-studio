@@ -72,7 +72,7 @@ export class AudioEngine {
   private victoryTrack: HTMLAudioElement | null = null;
   private tension = 1;
   /** Player volume settings (0–1), applied on top of the mix levels. */
-  private vol = loadSettings();
+  private vol: { music: number; sfx: number } = loadSettings();
   /** Held by platform ads: silent until released, independent of the player's mute. */
   private adHold = false;
   /** Hunter-proximity heartbeat: nodes built once on first use, beats scheduled as automation. */
